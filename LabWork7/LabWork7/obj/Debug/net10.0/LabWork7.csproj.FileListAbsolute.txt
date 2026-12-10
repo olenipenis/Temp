@@ -1,0 +1,12 @@
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\LabWork7.csproj.AssemblyReference.cache
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\LabWork7.GeneratedMSBuildEditorConfig.editorconfig
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\LabWork7.AssemblyInfoInputs.cache
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\LabWork7.AssemblyInfo.cs
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\LabWork7.csproj.CoreCompileInputs.cache
+C:\temp\ispp55\LabWork7\LabWork7\bin\Debug\net10.0\LabWork7.deps.json
+C:\temp\ispp55\LabWork7\LabWork7\bin\Debug\net10.0\LabWork7.dll
+C:\temp\ispp55\LabWork7\LabWork7\bin\Debug\net10.0\LabWork7.pdb
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\LabWork7.dll
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\refint\LabWork7.dll
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\LabWork7.pdb
+C:\temp\ispp55\LabWork7\LabWork7\obj\Debug\net10.0\ref\LabWork7.dll
