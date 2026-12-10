@@ -1,0 +1,5 @@
+C:\temp\ispp55\lection\lection\obj\Debug\net10.0\lection.csproj.AssemblyReference.cache
+C:\temp\ispp55\lection\lection\obj\Debug\net10.0\lection.GeneratedMSBuildEditorConfig.editorconfig
+C:\temp\ispp55\lection\lection\obj\Debug\net10.0\lection.AssemblyInfoInputs.cache
+C:\temp\ispp55\lection\lection\obj\Debug\net10.0\lection.AssemblyInfo.cs
+C:\temp\ispp55\lection\lection\obj\Debug\net10.0\lection.csproj.CoreCompileInputs.cache

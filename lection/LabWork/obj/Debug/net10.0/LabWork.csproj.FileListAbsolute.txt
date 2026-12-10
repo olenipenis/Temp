@@ -1,0 +1,5 @@
+C:\temp\ispp55\lection\LabWork\obj\Debug\net10.0\LabWork.csproj.AssemblyReference.cache
+C:\temp\ispp55\lection\LabWork\obj\Debug\net10.0\LabWork.GeneratedMSBuildEditorConfig.editorconfig
+C:\temp\ispp55\lection\LabWork\obj\Debug\net10.0\LabWork.AssemblyInfoInputs.cache
+C:\temp\ispp55\lection\LabWork\obj\Debug\net10.0\LabWork.AssemblyInfo.cs
+C:\temp\ispp55\lection\LabWork\obj\Debug\net10.0\LabWork.csproj.CoreCompileInputs.cache
