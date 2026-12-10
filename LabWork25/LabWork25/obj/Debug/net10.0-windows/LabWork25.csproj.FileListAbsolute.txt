@@ -1,0 +1,17 @@
+C:\temp\ispp55\LabWork25\LabWork25\bin\Debug\net10.0-windows\LabWork25.exe
+C:\temp\ispp55\LabWork25\LabWork25\bin\Debug\net10.0-windows\LabWork25.deps.json
+C:\temp\ispp55\LabWork25\LabWork25\bin\Debug\net10.0-windows\LabWork25.runtimeconfig.json
+C:\temp\ispp55\LabWork25\LabWork25\bin\Debug\net10.0-windows\LabWork25.dll
+C:\temp\ispp55\LabWork25\LabWork25\bin\Debug\net10.0-windows\LabWork25.pdb
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.Form1.resources
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.csproj.GenerateResource.cache
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.GeneratedMSBuildEditorConfig.editorconfig
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.AssemblyInfoInputs.cache
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.AssemblyInfo.cs
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.csproj.CoreCompileInputs.cache
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.dll
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\refint\LabWork25.dll
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.pdb
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.genruntimeconfig.cache
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\ref\LabWork25.dll
+C:\temp\ispp55\LabWork25\LabWork25\obj\Debug\net10.0-windows\LabWork25.csproj.Up2Date

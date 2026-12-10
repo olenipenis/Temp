@@ -1,0 +1,14 @@
+C:\temp\ispp55\AuthLibrary\AuthLibrary\bin\Debug\net10.0\AuthLibrary.deps.json
+C:\temp\ispp55\AuthLibrary\AuthLibrary\bin\Debug\net10.0\AuthLibrary.dll
+C:\temp\ispp55\AuthLibrary\AuthLibrary\bin\Debug\net10.0\AuthLibrary.pdb
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\AuthLibrary.csproj.AssemblyReference.cache
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\AuthLibrary.GeneratedMSBuildEditorConfig.editorconfig
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\AuthLibrary.AssemblyInfoInputs.cache
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\AuthLibrary.AssemblyInfo.cs
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\AuthLibrary.csproj.CoreCompileInputs.cache
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\AuthLibrary.dll
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\refint\AuthLibrary.dll
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\AuthLibrary.pdb
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\ref\AuthLibrary.dll
+C:\temp\ispp55\AuthLibrary\AuthLibrary\bin\Debug\net10.0\AuthLibrary.runtimeconfig.json
+C:\temp\ispp55\AuthLibrary\AuthLibrary\obj\Debug\net10.0\AuthLibrary.genruntimeconfig.cache
