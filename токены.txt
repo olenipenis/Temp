@@ -1,0 +1,33 @@
+Microsoft.IdentityModel.Tokens
+System.IdentityModel.Tokens.JWT
+System.Security.Claims
+
+Генерация токена:
+private string GenerateToken(string userName, string role)
+{
+    //Secret in app.config
+    var secret = "12345678123456781234567812345678";
+    var key = Encoding.UTF8.GetBytes(secret);
+    var credentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256);
+
+    var claims = new List<Claim>()
+    {
+        new(ClaimTypes.NameIdentifier, userName),
+        new(ClaimTypes.Role, role)
+    };
+
+    var token = new JwtSecurityToken(
+        SigningCredentials credentials,
+        claims: claims, 
+        expires: DateTime.UtcNow.AddMinutes(15)
+        );
+}
+
+Генерация токена в методе API:
+- указание аннотации
+- тип возврата IActionResult
+- указать параметры(либо обычным stringом в параметрах, либо в теле запроса, либо class UserDto {string Login; string Password}. Последний вариант рациональней всего)
+- аутентификация пользователя
+	- проверить, что пользователь с введёнными логином и паролем есть в бд
+	 усли найден, return Ok(GenerateToken(login, "visitor"));
+	- если нет, то return Unauthorized();

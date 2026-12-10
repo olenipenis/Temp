@@ -1,0 +1,15 @@
+﻿C:\Program Files\dotnet\dotnet.exe scaffold aspnet razorpages-crud --model Ticket --dataContext Ispp5502Context --dbProvider sqlserver-efcore --page CRUD --project "C:\temp\ispp55\LabWork17\LabWork17\LabWork17.csproj"
+You must install or update .NET to run this application.
+App: C:\Users\0109-02\.dotnet\tools\dotnet-scaffold.exe
+Architecture: x64
+Framework: 'Microsoft.NETCore.App', version '9.0.0' (x64)
+.NET location: C:\Program Files\dotnet\
+The following frameworks were found:
+  10.0.14 at [C:\Program Files\dotnet\shared\Microsoft.NETCore.App]
+The following frameworks for other architectures were found:
+  x86
+    10.0.14 at [C:\Program Files (x86)\dotnet\shared\Microsoft.NETCore.App]
+Learn more:
+https://aka.ms/dotnet/app-launch-failed
+To install missing framework, download:
+https://aka.ms/dotnet-core-applaunch?framework=Microsoft.NETCore.App&framework_version=9.0.0&arch=x64&rid=win-x64&os=win10
