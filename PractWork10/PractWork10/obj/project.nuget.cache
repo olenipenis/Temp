@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "FC2exOMTX/8=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\221\\Students\\ispp55\\PractWork10\\PractWork10\\PractWork10.csproj",
+  "expectedPackageFiles": [
+    "C:\\NugetCache\\Packages\\microsoft.aspnetcore.openapi\\10.0.15\\microsoft.aspnetcore.openapi.10.0.15.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\microsoft.openapi\\2.13.0\\microsoft.openapi.2.13.0.nupkg.sha512"
+  ],
+  "logs": []
+}
