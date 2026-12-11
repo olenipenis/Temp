@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "dgSpecHash": "xWveD/lgctI=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\221\\students\\ispp55\\bookapi\\bookapi\\bookapi.csproj",
+  "expectedPackageFiles": [
+    "C:\\NugetCache\\Packages\\microsoft.aspnetcore.openapi\\10.0.14\\microsoft.aspnetcore.openapi.10.0.14.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\microsoft.openapi\\2.12.2\\microsoft.openapi.2.12.2.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\scalar.aspnetcore\\2.18.5\\scalar.aspnetcore.2.18.5.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\swagger\\1.0.0\\swagger.1.0.0.nupkg.sha512"
+  ],
+  "logs": []
+}
