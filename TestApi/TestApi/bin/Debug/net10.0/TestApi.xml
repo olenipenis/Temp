@@ -1,0 +1,97 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>TestApi</name>
+    </assembly>
+    <members>
+        <member name="T:TestApi.Anime">
+            <summary>Запись каталога аниме. Дополнительная бизнес-валидация полей не выполняется.</summary>
+        </member>
+        <member name="P:TestApi.Anime.Id">
+            <summary>Идентификатор. При создании назначается сервером; переданное значение игнорируется.</summary>
+        </member>
+        <member name="P:TestApi.Anime.Title">
+            <summary>Название, например Attack on Titan.</summary>
+        </member>
+        <member name="P:TestApi.Anime.Genre">
+            <summary>Жанр, например Экшен.</summary>
+        </member>
+        <member name="P:TestApi.Anime.Year">
+            <summary>Год выхода, например 2013.</summary>
+        </member>
+        <member name="P:TestApi.Anime.Rating">
+            <summary>Рейтинг, например 9.1. Допустимый диапазон сервером не ограничивается.</summary>
+        </member>
+        <member name="T:TestApi.TokenResponse">
+            <summary>Ответ с токеном доступа.</summary>
+            <param name="Token">JWT для заголовка Authorization: Bearer &lt;token&gt;.</param>
+        </member>
+        <member name="M:TestApi.TokenResponse.#ctor(System.String)">
+            <summary>Ответ с токеном доступа.</summary>
+            <param name="Token">JWT для заголовка Authorization: Bearer &lt;token&gt;.</param>
+        </member>
+        <member name="P:TestApi.TokenResponse.Token">
+            <summary>JWT для заголовка Authorization: Bearer &lt;token&gt;.</summary>
+        </member>
+        <member name="T:TestApi.ApiError">
+            <summary>Ошибка при обращении к отсутствующей записи.</summary>
+            <param name="Message">Описание ошибки.</param>
+        </member>
+        <member name="M:TestApi.ApiError.#ctor(System.String)">
+            <summary>Ошибка при обращении к отсутствующей записи.</summary>
+            <param name="Message">Описание ошибки.</param>
+        </member>
+        <member name="P:TestApi.ApiError.Message">
+            <summary>Описание ошибки.</summary>
+        </member>
+        <member name="T:Program">
+            <summary>
+            Auto-generated public partial Program class for top-level statement apps.
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.CreateDocumentationId(System.Type)">
+            <summary>
+            Generates a documentation comment ID for a type.
+            Example: T:Namespace.Outer+Inner`1 becomes T:Namespace.Outer.Inner`1
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.CreateDocumentationId(System.Reflection.PropertyInfo)">
+            <summary>
+            Generates a documentation comment ID for a property.
+            Example: P:Namespace.ContainingType.PropertyName or for an indexer P:Namespace.ContainingType.Item(System.Int32)
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.CreateDocumentationId(System.Type,System.String)">
+            <summary>
+            Generates a documentation comment ID for a property given its container type and property name.
+            Example: P:Namespace.ContainingType.PropertyName
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.CreateDocumentationId(System.Reflection.MethodInfo)">
+            <summary>
+            Generates a documentation comment ID for a method (or constructor).
+            For example:
+              M:Namespace.ContainingType.MethodName(ParamType1,ParamType2)~ReturnType
+              M:Namespace.ContainingType.#ctor(ParamType)
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.GetTypeDocId(System.Type,System.Boolean,System.Boolean)">
+            <summary>
+            Generates a documentation ID string for a type.
+            This method handles nested types (replacing '+' with '.'),
+            generic types, arrays, pointers, by-ref types, and generic parameters.
+            The <paramref name="includeGenericArguments"/> flag controls whether
+            constructed generic type arguments are emitted, while <paramref name="omitGenericArity"/>
+            controls whether the generic arity marker (e.g. "`1") is appended.
+            </summary>
+        </member>
+        <member name="M:Microsoft.AspNetCore.OpenApi.Generated.DocumentationCommentIdHelper.NormalizeDocId(System.String)">
+            <summary>
+            Normalizes a documentation comment ID to match the compiler-style format.
+            Strips the return type suffix for ordinary methods but retains it for conversion operators.
+            </summary>
+            <param name="docId">The documentation comment ID to normalize.</param>
+            <returns>The normalized documentation comment ID.</returns>
+        </member>
+    </members>
+</doc>

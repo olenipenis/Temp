@@ -1,0 +1,326 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "TestApi — каталог аниме",
+    "description": "Учебный API",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5069"
+    }
+  ],
+  "paths": {
+    "/token": {
+      "post": {
+        "tags": [
+          "Авторизация"
+        ],
+        "summary": "Получить JWT-токен",
+        "description": "Передайте обязательный username в query string, например /token?username=user. Срок действия - 15 минут.",
+        "operationId": "Login",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          }
+        }
+      }
+    },
+    "/hello": {
+      "get": {
+        "tags": [
+          "Приветствие"
+        ],
+        "summary": "Получить персональное приветствие",
+        "description": "Требуется Authorization: Bearer <token>. Возвращает JSON-строку с именем из JWT.",
+        "operationId": "Hello",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/anime": {
+      "get": {
+        "tags": [
+          "Аниме"
+        ],
+        "summary": "Получить каталог аниме",
+        "description": "Возвращает JSON-массив всех записей.",
+        "operationId": "GetAnimes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Anime"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Аниме"
+        ],
+        "summary": "Добавить аниме",
+        "description": "Требуется Bearer-токен и JSON с title, genre, year, rating. id назначается сервером. Возвращает созданный объект. ",
+        "operationId": "AddAnime",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Anime"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anime"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "415": {
+            "description": "Unsupported Media Type"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/anime/{id}": {
+      "get": {
+        "tags": [
+          "Аниме"
+        ],
+        "summary": "Получить аниме по идентификатору",
+        "description": "id — целое число в пути. Если запись отсутствует, возвращает 404 с полем message.",
+        "operationId": "GetAnime",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anime"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Аниме"
+        ],
+        "summary": "Удалить аниме",
+        "description": "Требуется Bearer-токен. id — целое число в пути. Успех: 204 без тела; запись не найдена: 404 с полем message.",
+        "operationId": "RemoveAnime",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Anime": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Идентификатор. При создании назначается сервером; переданное значение игнорируется.",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string",
+            "description": "Название, например Attack on Titan."
+          },
+          "genre": {
+            "type": "string",
+            "description": "Жанр, например Экшен."
+          },
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Год выхода, например 2013.",
+            "format": "int32"
+          },
+          "rating": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Рейтинг, например 9.1. Допустимый диапазон сервером не ограничивается.",
+            "format": "double"
+          }
+        },
+        "description": "Запись каталога аниме. Дополнительная бизнес-валидация полей не выполняется."
+      },
+      "ApiError": {
+        "required": [
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Описание ошибки."
+          }
+        },
+        "description": "Ошибка при обращении к отсутствующей записи."
+      },
+      "TokenResponse": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "JWT для заголовка Authorization: Bearer &lt;token&gt;."
+          }
+        },
+        "description": "Ответ с токеном доступа."
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "description": "Получите token через POST /token?username=имя",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Авторизация"
+    },
+    {
+      "name": "Приветствие"
+    },
+    {
+      "name": "Аниме"
+    }
+  ]
+}

@@ -1,0 +1,212 @@
+[
+  {
+    "ContainingType": "Program\u002B\u003C\u003Ec",
+    "Method": "\u003C\u003CMain\u003E$\u003Eb__0_5",
+    "RelativePath": "anime",
+    "HttpMethod": "GET",
+    "IsController": false,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": [
+      {
+        "Type": "System.Collections.Generic.IEnumerable\u00601[[TestApi.Anime, TestApi, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "MediaTypes": [
+          "application/json"
+        ],
+        "StatusCode": 200
+      }
+    ],
+    "Tags": [
+      "\u0410\u043D\u0438\u043C\u0435"
+    ],
+    "EndpointName": "GetAnimes",
+    "Description": "\u0412\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 JSON-\u043C\u0430\u0441\u0441\u0438\u0432 \u0432\u0441\u0435\u0445 \u0437\u0430\u043F\u0438\u0441\u0435\u0439.",
+    "Summary": "\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043A\u0430\u0442\u0430\u043B\u043E\u0433 \u0430\u043D\u0438\u043C\u0435"
+  },
+  {
+    "ContainingType": "Program\u002B\u003C\u003Ec",
+    "Method": "\u003C\u003CMain\u003E$\u003Eb__0_7",
+    "RelativePath": "anime",
+    "HttpMethod": "POST",
+    "IsController": false,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "anime",
+        "Type": "TestApi.Anime",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "TestApi.Anime",
+        "MediaTypes": [
+          "application/json"
+        ],
+        "StatusCode": 201
+      },
+      {
+        "Type": "System.Void",
+        "MediaTypes": [],
+        "StatusCode": 400
+      },
+      {
+        "Type": "System.Void",
+        "MediaTypes": [],
+        "StatusCode": 401
+      },
+      {
+        "Type": "System.Void",
+        "MediaTypes": [],
+        "StatusCode": 415
+      }
+    ],
+    "Tags": [
+      "\u0410\u043D\u0438\u043C\u0435"
+    ],
+    "EndpointName": "AddAnime",
+    "Description": "\u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F Bearer-\u0442\u043E\u043A\u0435\u043D \u0438 JSON \u0441 title, genre, year, rating. id \u043D\u0430\u0437\u043D\u0430\u0447\u0430\u0435\u0442\u0441\u044F \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u043C. \u0412\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 \u0441\u043E\u0437\u0434\u0430\u043D\u043D\u044B\u0439 \u043E\u0431\u044A\u0435\u043A\u0442. ",
+    "Summary": "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0430\u043D\u0438\u043C\u0435"
+  },
+  {
+    "ContainingType": "Program\u002B\u003C\u003Ec",
+    "Method": "\u003C\u003CMain\u003E$\u003Eb__0_6",
+    "RelativePath": "anime/{id:int}",
+    "HttpMethod": "GET",
+    "IsController": false,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "TestApi.Anime",
+        "MediaTypes": [
+          "application/json"
+        ],
+        "StatusCode": 200
+      },
+      {
+        "Type": "TestApi.ApiError",
+        "MediaTypes": [
+          "application/json"
+        ],
+        "StatusCode": 404
+      }
+    ],
+    "Tags": [
+      "\u0410\u043D\u0438\u043C\u0435"
+    ],
+    "EndpointName": "GetAnime",
+    "Description": "id \u2014 \u0446\u0435\u043B\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u0432 \u043F\u0443\u0442\u0438. \u0415\u0441\u043B\u0438 \u0437\u0430\u043F\u0438\u0441\u044C \u043E\u0442\u0441\u0443\u0442\u0441\u0442\u0432\u0443\u0435\u0442, \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 404 \u0441 \u043F\u043E\u043B\u0435\u043C message.",
+    "Summary": "\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u0430\u043D\u0438\u043C\u0435 \u043F\u043E \u0438\u0434\u0435\u043D\u0442\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440\u0443"
+  },
+  {
+    "ContainingType": "Program\u002B\u003C\u003Ec",
+    "Method": "\u003C\u003CMain\u003E$\u003Eb__0_8",
+    "RelativePath": "anime/{id:int}",
+    "HttpMethod": "DELETE",
+    "IsController": false,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "System.Void",
+        "MediaTypes": [],
+        "StatusCode": 204
+      },
+      {
+        "Type": "TestApi.ApiError",
+        "MediaTypes": [
+          "application/json"
+        ],
+        "StatusCode": 404
+      },
+      {
+        "Type": "System.Void",
+        "MediaTypes": [],
+        "StatusCode": 401
+      }
+    ],
+    "Tags": [
+      "\u0410\u043D\u0438\u043C\u0435"
+    ],
+    "EndpointName": "RemoveAnime",
+    "Description": "\u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F Bearer-\u0442\u043E\u043A\u0435\u043D. id \u2014 \u0446\u0435\u043B\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u0432 \u043F\u0443\u0442\u0438. \u0423\u0441\u043F\u0435\u0445: 204 \u0431\u0435\u0437 \u0442\u0435\u043B\u0430; \u0437\u0430\u043F\u0438\u0441\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430: 404 \u0441 \u043F\u043E\u043B\u0435\u043C message.",
+    "Summary": "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0430\u043D\u0438\u043C\u0435"
+  },
+  {
+    "ContainingType": "Program\u002B\u003C\u003Ec",
+    "Method": "\u003C\u003CMain\u003E$\u003Eb__0_4",
+    "RelativePath": "hello",
+    "HttpMethod": "GET",
+    "IsController": false,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": [
+      {
+        "Type": "System.String",
+        "MediaTypes": [
+          "application/json"
+        ],
+        "StatusCode": 200
+      },
+      {
+        "Type": "System.Void",
+        "MediaTypes": [],
+        "StatusCode": 401
+      }
+    ],
+    "Tags": [
+      "\u041F\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u0438\u0435"
+    ],
+    "EndpointName": "Hello",
+    "Description": "\u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F Authorization: Bearer \u003Ctoken\u003E. \u0412\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 JSON-\u0441\u0442\u0440\u043E\u043A\u0443 \u0441 \u0438\u043C\u0435\u043D\u0435\u043C \u0438\u0437 JWT.",
+    "Summary": "\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u043E\u0435 \u043F\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u0438\u0435"
+  },
+  {
+    "ContainingType": "Program\u002B\u003C\u003Ec",
+    "Method": "\u003C\u003CMain\u003E$\u003Eb__0_3",
+    "RelativePath": "token",
+    "HttpMethod": "POST",
+    "IsController": false,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "username",
+        "Type": "System.String",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "TestApi.TokenResponse",
+        "MediaTypes": [
+          "application/json"
+        ],
+        "StatusCode": 200
+      },
+      {
+        "Type": "System.Void",
+        "MediaTypes": [],
+        "StatusCode": 400
+      }
+    ],
+    "Tags": [
+      "\u0410\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044F"
+    ],
+    "EndpointName": "Login",
+    "Description": "\u041F\u0435\u0440\u0435\u0434\u0430\u0439\u0442\u0435 \u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u044B\u0439 username \u0432 query string, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 /token?username=user. \u0421\u0440\u043E\u043A \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F - 15 \u043C\u0438\u043D\u0443\u0442.",
+    "Summary": "\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C JWT-\u0442\u043E\u043A\u0435\u043D"
+  }
+]

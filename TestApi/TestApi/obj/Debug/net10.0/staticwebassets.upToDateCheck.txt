@@ -1,0 +1,6 @@
+wwwroot\app.js
+wwwroot\index.html
+wwwroot\styles.css
+C:\Users\221\students\ispp55\TestApi\TestApi\wwwroot\app.js
+C:\Users\221\students\ispp55\TestApi\TestApi\wwwroot\index.html
+C:\Users\221\students\ispp55\TestApi\TestApi\wwwroot\styles.css
