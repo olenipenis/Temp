@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../lelelexunit/lelelexunit.csproj" />
+  <Project Path="lelele.csproj" />
+</Solution>

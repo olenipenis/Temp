@@ -1,0 +1,340 @@
+[
+  {
+    "ControlType": 36,
+    "Name": null,
+    "Children": [
+      {
+        "ControlType": 18,
+        "Name": "System",
+        "Children": [
+          {
+            "ControlType": 20,
+            "Name": "System",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Minimize",
+        "Children": []
+      },
+      {
+        "ControlType": 2,
+        "Name": "Maximize",
+        "Children": []
+      },
+      {
+        "ControlType": 2,
+        "Name": "Close",
+        "Children": []
+      }
+    ]
+  },
+  {
+    "ControlType": 2,
+    "Name": "Settings...",
+    "Children": [
+      {
+        "ControlType": 34,
+        "Name": "Settings...",
+        "Children": []
+      }
+    ]
+  },
+  {
+    "ControlType": 2,
+    "Name": "Property value...",
+    "Children": [
+      {
+        "ControlType": 34,
+        "Name": "Property value...",
+        "Children": []
+      }
+    ]
+  },
+  {
+    "ControlType": 30,
+    "Name": "",
+    "Children": [
+      {
+        "ControlType": 34,
+        "Name": "Semantic : ",
+        "Children": []
+      },
+      {
+        "ControlType": 34,
+        "Name": "florence-main",
+        "Children": []
+      },
+      {
+        "ControlType": 34,
+        "Name": "Brand : ",
+        "Children": []
+      },
+      {
+        "ControlType": 34,
+        "Name": "unity-light",
+        "Children": []
+      },
+      {
+        "ControlType": 34,
+        "Name": "Custom background : ",
+        "Children": []
+      },
+      {
+        "ControlType": 6,
+        "Name": "",
+        "Children": [
+          {
+            "ControlType": 2,
+            "Name": "",
+            "Children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "ControlType": 21,
+    "Name": "",
+    "Children": [
+      {
+        "ControlType": 34,
+        "Name": "Search:",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Search:",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 10,
+        "Name": "",
+        "Children": []
+      },
+      {
+        "ControlType": 2,
+        "Name": "Buttons",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Buttons",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Toggle Switches",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Toggle Switches",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Focus",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Focus",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Labels",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Labels",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Dropdowns",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Dropdowns",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Icon Buttons",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Icon Buttons",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Tables",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Tables",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Dividers",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Dividers",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Icons",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Icons",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Tabs",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Tabs",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Status Indicators",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Status Indicators",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Input Fields",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Input Fields",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Sliders",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Sliders",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Toggle Buttons",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Toggle Buttons",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Checkboxes",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Checkboxes",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 24,
+        "Name": "",
+        "Children": [
+          {
+            "ControlType": 2,
+            "Name": "",
+            "Children": []
+          },
+          {
+            "ControlType": 2,
+            "Name": "",
+            "Children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "ControlType": 6,
+    "Name": "",
+    "Children": [
+      {
+        "ControlType": 2,
+        "Name": "Button 1",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Button 1",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Button 2",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Button 2",
+            "Children": []
+          }
+        ]
+      },
+      {
+        "ControlType": 2,
+        "Name": "Button 3",
+        "Children": [
+          {
+            "ControlType": 34,
+            "Name": "Button 3",
+            "Children": []
+          }
+        ]
+      }
+    ]
+  }
+]

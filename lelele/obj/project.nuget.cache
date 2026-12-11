@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "dgSpecHash": "9ppISKFiJQw=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\221\\students\\ispp55\\lelele\\lelele.csproj",
+  "expectedPackageFiles": [
+    "C:\\NugetCache\\Packages\\flaui.core\\5.0.0\\flaui.core.5.0.0.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\flaui.core.signed\\5.0.0\\flaui.core.signed.5.0.0.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\flaui.testutilities\\5.0.0\\flaui.testutilities.5.0.0.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\flaui.uia3\\5.0.0\\flaui.uia3.5.0.0.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\interop.uiautomationclient\\10.19041.0\\interop.uiautomationclient.10.19041.0.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\nunit\\4.2.2\\nunit.4.2.2.nupkg.sha512",
+    "C:\\NugetCache\\Packages\\system.management\\8.0.0\\system.management.8.0.0.nupkg.sha512"
+  ],
+  "logs": []
+}
