@@ -1,0 +1,3406 @@
+Что изменилось относительно предыдущей версии
+Компания — «Чудо Обувь» (ChudoObuv) имя сборки, заголовки всех окон, README, название БД ChudoObuvDB.
+Добавлена подкатегория dbo.subcategory (category_id, name), у товара — subcategory_id. Категория у товара отдельно не хранится (иначе транзитивная зависимость и нарушение 3НФ) — берётся через JOIN. В каталоге выводится «Категория  Подкатегория».
+Неавторизованный пользователь входит в каталог сразу при запуске приложение стартует с главного окна каталога, поискфильтрсортировка отключены, кнопки «Корзина»«Заказы»«Выход» скрыты, есть кнопка «Войти». Карточка товара открывается в режиме просмотра.
+Клиент оформляет заказы добавлениеудаление позиций, изменение количества.
+Менеджер + список заказов, состав, добавление заказов, удаление заказов.
+Администратор + редактирование заказа — изменение даты, изменение количества позиции, удаление позиции.
+Исправлены дефекты прошлой версии недетерминированный CHECK с SYSDATETIME() (SQL Server такое ограничение не примет), хрупкий Replace(;, ...) в GetById, метод RestoreStock с «угадыванием» имени параметра, SizesText в модели — теперь вычисляется в окне.
+AuthWindow стал диалогом возврата к каталогу (состояние сессии не теряется), MainWindow обновляет интерфейс по INotifyPropertyChanged.
+Добавлено окно ChangeQuantityWindow (изменение количества позиции заказа администратором).
+Запросы размеров объединены один метод GetSizes, доступные размеры — фильтр в C#.
+Структура репозитория
+ChudoObuv
+├─ ChudoObuv.sln
+├─ README.md
+├─ .gitignore
+├─ sql
+│  ├─ 01_schema.sql
+│  ├─ 02_seed.sql
+│  └─ 03_import_from_files.sql
+└─ srcChudoObuv.App
+   ├─ ChudoObuv.App.csproj
+   ├─ App.xaml  App.xaml.cs
+   ├─ StylesTheme.xaml
+   ├─ InfrastructureImagePathConverter.cs
+   ├─ ModelsEntities.cs
+   ├─ DataDatabase.cs
+   ├─ DataUserRepository.cs
+   ├─ DataProductRepository.cs
+   ├─ DataOrderRepository.cs
+   ├─ ServicesAppSession.cs
+   ├─ ServicesPriceCalculator.cs
+   ├─ ViewsAuthWindow.xaml(.cs)
+   ├─ ViewsMainWindow.xaml(.cs)
+   ├─ ViewsProductWindow.xaml(.cs)
+   ├─ ViewsCartWindow.xaml(.cs)
+   ├─ ViewsOrdersWindow.xaml(.cs)
+   ├─ ViewsOrderEditorWindow.xaml(.cs)
+   ├─ ViewsChangeQuantityWindow.xaml(.cs)
+   ├─ Images
+   └─ Resources (logo.png, picture.png, icon.ico, users.csv)
+1. База данных
+1.1. Состав и ER-диаграмма
+Таблицы user_role, app_user, category, subcategory, manufacturer, shoe_size, product, product_size, order_status, customer_order, order_item.
+
+Связи
+
+category 1─∞ subcategory, subcategory 1─∞ product — категория товара определяется подкатегорией;
+manufacturer 1─∞ product, product 1─∞ product_size, shoe_size 1─∞ product_size — товарная позиция = «модель + размер»;
+user_role 1─∞ app_user, app_user 1─∞ customer_order, order_status 1─∞ customer_order, customer_order 1─∞ order_item, product_size 1─∞ order_item.
+01_schema.sql
+ =============================================================================
+   Проект «Чудо Обувь» — система оформления заказов обуви
+   СУБД Microsoft SQL Server 2016+ (Express подходит)
+   Файл sql01_schema.sql
+   Назначение создание БД, таблиц в третьей нормальной форме, первичных и
+               внешних ключей, ограничений ссылочной целостности, функции
+               расчёта скидки и представлений для интерфейса.
+   Соглашение об именовании snake_case; префиксы pk_ (первичный ключ),
+               fk_ (внешний ключ), uq_ (уникальность), ck_ (проверка),
+               ix_ (индекс), df_ (значение по умолчанию).
+   ============================================================================= 
+
+IF DB_ID(N'ChudoObuvDB') IS NULL
+    CREATE DATABASE ChudoObuvDB;
+GO
+
+USE ChudoObuvDB;
+GO
+
+ ---------- Роли пользователей системы ---------- 
+CREATE TABLE dbo.user_role
+(
+    id   INT          IDENTITY(1,1) NOT NULL,
+    code VARCHAR(32)  NOT NULL,       -- CLIENT  MANAGER  ADMIN
+    name NVARCHAR(64) NOT NULL,
+    CONSTRAINT pk_user_role PRIMARY KEY (id),
+    CONSTRAINT uq_user_role_code UNIQUE (code),
+    CONSTRAINT ck_user_role_code CHECK (code IN ('CLIENT', 'MANAGER', 'ADMIN'))
+);
+GO
+
+ ---------- Пользователи вход выполняется только по логину, без пароля ---------- 
+CREATE TABLE dbo.app_user
+(
+    id         INT           IDENTITY(1,1) NOT NULL,
+    full_name  NVARCHAR(150) NOT NULL,  -- фамилия, имя, отчество
+    login      VARCHAR(100)  NOT NULL,
+    role_id    INT           NOT NULL,
+    created_at DATETIME2(0)  NOT NULL
+        CONSTRAINT df_app_user_created_at DEFAULT (SYSDATETIME()),
+    CONSTRAINT pk_app_user PRIMARY KEY (id),
+    CONSTRAINT uq_app_user_login UNIQUE (login),
+    CONSTRAINT fk_app_user_role FOREIGN KEY (role_id)
+        REFERENCES dbo.user_role (id),
+    CONSTRAINT ck_app_user_full_name CHECK (LEN(LTRIM(RTRIM(full_name)))  0),
+    CONSTRAINT ck_app_user_login CHECK (LEN(LTRIM(RTRIM(login))) = 3)
+);
+GO
+
+ ---------- Категории товаров ---------- 
+CREATE TABLE dbo.category
+(
+    id   INT IDENTITY(1,1) NOT NULL,
+    name NVARCHAR(100) NOT NULL,
+    CONSTRAINT pk_category PRIMARY KEY (id),
+    CONSTRAINT uq_category_name UNIQUE (name),
+    CONSTRAINT ck_category_name CHECK (LEN(LTRIM(RTRIM(name)))  0)
+);
+GO
+
+ ---------- Подкатегории категория товара определяется подкатегорией ---------- 
+CREATE TABLE dbo.subcategory
+(
+    id          INT IDENTITY(1,1) NOT NULL,
+    category_id INT NOT NULL,
+    name        NVARCHAR(100) NOT NULL,
+    CONSTRAINT pk_subcategory PRIMARY KEY (id),
+    CONSTRAINT uq_subcategory_category_name UNIQUE (category_id, name),
+    CONSTRAINT fk_subcategory_category FOREIGN KEY (category_id)
+        REFERENCES dbo.category (id),
+    CONSTRAINT ck_subcategory_name CHECK (LEN(LTRIM(RTRIM(name)))  0)
+);
+GO
+
+ ---------- Производители ---------- 
+CREATE TABLE dbo.manufacturer
+(
+    id   INT IDENTITY(1,1) NOT NULL,
+    name NVARCHAR(100) NOT NULL,
+    CONSTRAINT pk_manufacturer PRIMARY KEY (id),
+    CONSTRAINT uq_manufacturer_name UNIQUE (name),
+    CONSTRAINT ck_manufacturer_name CHECK (LEN(LTRIM(RTRIM(name)))  0)
+);
+GO
+
+ ---------- Размеры обуви ---------- 
+CREATE TABLE dbo.shoe_size
+(
+    id    INT          IDENTITY(1,1) NOT NULL,
+    value DECIMAL(3,1) NOT NULL,
+    CONSTRAINT pk_shoe_size PRIMARY KEY (id),
+    CONSTRAINT uq_shoe_size_value UNIQUE (value),
+    CONSTRAINT ck_shoe_size_value CHECK (value BETWEEN 16 AND 50)
+);
+GO
+
+ ---------- Модели обуви ----------
+   Категория не хранится в product она определяется подкатегорией,
+   что исключает транзитивную зависимость и сохраняет третью нормальную форму. 
+CREATE TABLE dbo.product
+(
+    id               INT           IDENTITY(1,1) NOT NULL,
+    article          VARCHAR(20)   NOT NULL,
+    name             NVARCHAR(150) NOT NULL,
+    subcategory_id   INT           NOT NULL,
+    manufacturer_id  INT           NOT NULL,
+    description      NVARCHAR(1000) NULL,
+    composition      NVARCHAR(300)  NULL,
+    price            DECIMAL(10,2) NOT NULL,
+    image_path       NVARCHAR(260) NULL,
+    CONSTRAINT pk_product PRIMARY KEY (id),
+    CONSTRAINT uq_product_article UNIQUE (article),
+    CONSTRAINT uq_product_manufacturer_name UNIQUE (manufacturer_id, name),
+    CONSTRAINT fk_product_subcategory FOREIGN KEY (subcategory_id)
+        REFERENCES dbo.subcategory (id),
+    CONSTRAINT fk_product_manufacturer FOREIGN KEY (manufacturer_id)
+        REFERENCES dbo.manufacturer (id),
+    CONSTRAINT ck_product_price CHECK (price  0),
+    CONSTRAINT ck_product_name CHECK (LEN(LTRIM(RTRIM(name)))  0)
+);
+GO
+
+ ---------- Товарные позиции сочетание «модель + размер» ---------- 
+CREATE TABLE dbo.product_size
+(
+    id         INT IDENTITY(1,1) NOT NULL,
+    product_id INT NOT NULL,
+    size_id    INT NOT NULL,
+    quantity   INT NOT NULL,  -- актуальное количество пар, доступных для заказа
+    CONSTRAINT pk_product_size PRIMARY KEY (id),
+    CONSTRAINT uq_product_size UNIQUE (product_id, size_id),
+    CONSTRAINT fk_product_size_product FOREIGN KEY (product_id)
+        REFERENCES dbo.product (id) ON DELETE CASCADE,
+    CONSTRAINT fk_product_size_shoe_size FOREIGN KEY (size_id)
+        REFERENCES dbo.shoe_size (id),
+    CONSTRAINT ck_product_size_quantity CHECK (quantity = 0)
+);
+GO
+
+ ---------- Статусы заказов ---------- 
+CREATE TABLE dbo.order_status
+(
+    id   INT IDENTITY(1,1) NOT NULL,
+    name NVARCHAR(50) NOT NULL,
+    CONSTRAINT pk_order_status PRIMARY KEY (id),
+    CONSTRAINT uq_order_status_name UNIQUE (name),
+    CONSTRAINT ck_order_status_name CHECK (name IN (N'Новый', N'Подтверждён', N'Отменён'))
+);
+GO
+
+ ---------- Заказы ---------- 
+CREATE TABLE dbo.customer_order
+(
+    id         INT IDENTITY(1,1) NOT NULL,
+    order_date DATETIME2(0) NOT NULL
+        CONSTRAINT df_customer_order_date DEFAULT (SYSDATETIME()),
+    user_id    INT NOT NULL,
+    status_id  INT NOT NULL,
+    CONSTRAINT pk_customer_order PRIMARY KEY (id),
+    CONSTRAINT fk_customer_order_user FOREIGN KEY (user_id)
+        REFERENCES dbo.app_user (id),
+    CONSTRAINT fk_customer_order_status FOREIGN KEY (status_id)
+        REFERENCES dbo.order_status (id),
+    -- Детерминированное ограничение недетерминированные функции в CHECK недопустимы,
+    -- проверка «дата не в будущем» выполняется в приложении.
+    CONSTRAINT ck_customer_order_date CHECK (order_date = CONVERT(DATETIME2(0), '2000-01-01'))
+);
+GO
+
+ ---------- Позиции заказов ---------- 
+CREATE TABLE dbo.order_item
+(
+    id              INT IDENTITY(1,1) NOT NULL,
+    order_id        INT NOT NULL,
+    product_size_id INT NOT NULL,
+    quantity        INT NOT NULL,
+    unit_price      DECIMAL(10,2) NOT NULL,  -- цена со скидкой на момент заказа
+    CONSTRAINT pk_order_item PRIMARY KEY (id),
+    CONSTRAINT uq_order_item UNIQUE (order_id, product_size_id),
+    CONSTRAINT fk_order_item_order FOREIGN KEY (order_id)
+        REFERENCES dbo.customer_order (id) ON DELETE CASCADE,
+    CONSTRAINT fk_order_item_product_size FOREIGN KEY (product_size_id)
+        REFERENCES dbo.product_size (id),
+    CONSTRAINT ck_order_item_quantity CHECK (quantity  0),
+    CONSTRAINT ck_order_item_price CHECK (unit_price  0)
+);
+GO
+
+ ---------- Индексы по внешним ключам и частым выборкам ---------- 
+CREATE INDEX ix_subcategory_category ON dbo.subcategory (category_id);
+CREATE INDEX ix_product_subcategory ON dbo.product (subcategory_id);
+CREATE INDEX ix_product_manufacturer ON dbo.product (manufacturer_id);
+CREATE INDEX ix_product_size_product ON dbo.product_size (product_id);
+CREATE INDEX ix_customer_order_date ON dbo.customer_order (order_date);
+CREATE INDEX ix_customer_order_user ON dbo.customer_order (user_id);
+CREATE INDEX ix_order_item_order ON dbo.order_item (order_id);
+GO
+
+ =============================================================================
+   Алгоритм расчёта цены скидка 25% на модели, по которым в предыдущем
+   календарном месяце (относительно даты расчёта) отсутствовали заказы.
+   Дублируется в приложении ChudoObuv.App.Services.PriceCalculator.
+   ============================================================================= 
+CREATE OR ALTER FUNCTION dbo.fn_has_orders_in_previous_month
+(
+    @product_id INT,
+    @calc_date  DATE
+)
+RETURNS BIT
+AS
+BEGIN
+    DECLARE @previous_month_start DATE =
+        DATEADD(MONTH, -1, DATEFROMPARTS(YEAR(@calc_date), MONTH(@calc_date), 1));
+    DECLARE @current_month_start DATE =
+        DATEFROMPARTS(YEAR(@calc_date), MONTH(@calc_date), 1);
+
+    RETURN CASE WHEN EXISTS
+    (
+        SELECT 1
+        FROM dbo.order_item AS oi
+        JOIN dbo.product_size AS ps ON ps.id = oi.product_size_id
+        JOIN dbo.customer_order AS o ON o.id = oi.order_id
+        WHERE ps.product_id = @product_id
+          AND o.order_date = @previous_month_start
+          AND o.order_date   @current_month_start
+    ) THEN 1 ELSE 0 END;
+END;
+GO
+
+ ---------- Карточка товара каталог и форма просмотра ---------- 
+CREATE OR ALTER VIEW dbo.vw_product_card
+AS
+SELECT
+    p.id,
+    p.article,
+    p.name,
+    sc.category_id,
+    c.name  AS category_name,
+    sc.id   AS subcategory_id,
+    sc.name AS subcategory_name,
+    p.manufacturer_id,
+    m.name  AS manufacturer_name,
+    p.description,
+    p.composition,
+    p.price,
+    ISNULL(av.total_quantity, 0) AS total_quantity,
+    CASE WHEN ISNULL(av.total_quantity, 0)  5 THEN N'много' ELSE N'мало' END AS availability_label,
+    dbo.fn_has_orders_in_previous_month(p.id, CAST(SYSDATETIME() AS DATE)) AS has_orders_in_previous_month,
+    CAST(
+        CASE WHEN dbo.fn_has_orders_in_previous_month(p.id, CAST(SYSDATETIME() AS DATE)) = 1
+             THEN p.price
+             ELSE p.price  (1 - 0.25)
+        END AS DECIMAL(10,2)) AS price_with_discount,
+    p.image_path
+FROM dbo.product AS p
+JOIN dbo.subcategory AS sc ON sc.id = p.subcategory_id
+JOIN dbo.category AS c ON c.id = sc.category_id
+JOIN dbo.manufacturer AS m ON m.id = p.manufacturer_id
+LEFT JOIN
+(
+    SELECT product_id, SUM(quantity) AS total_quantity
+    FROM dbo.product_size
+    GROUP BY product_id
+) AS av ON av.product_id = p.id;
+GO
+
+ ---------- Список заказов дата заказа, ФИО клиента, статус, сумма ---------- 
+CREATE OR ALTER VIEW dbo.vw_order_list
+AS
+SELECT
+    o.id,
+    o.order_date,
+    o.user_id,
+    u.full_name AS customer_full_name,
+    s.name AS status_name,
+    ISNULL(t.items_count, 0) AS items_count,
+    ISNULL(t.total_amount, 0) AS total_amount
+FROM dbo.customer_order AS o
+JOIN dbo.app_user AS u ON u.id = o.user_id
+JOIN dbo.order_status AS s ON s.id = o.status_id
+LEFT JOIN
+(
+    SELECT order_id,
+           SUM(quantity) AS items_count,
+           SUM(quantity  unit_price) AS total_amount
+    FROM dbo.order_item
+    GROUP BY order_id
+) AS t ON t.order_id = o.id;
+GO
+
+ ---------- Состав заказа товарная позиция, количество, цена, сумма ---------- 
+CREATE OR ALTER VIEW dbo.vw_order_items
+AS
+SELECT
+    oi.id,
+    oi.order_id,
+    oi.product_size_id,
+    p.name  AS product_name,
+    m.name  AS manufacturer_name,
+    sz.value AS size_value,
+    oi.quantity,
+    oi.unit_price,
+    CAST(oi.quantity  oi.unit_price AS DECIMAL(12,2)) AS line_total
+FROM dbo.order_item AS oi
+JOIN dbo.product_size AS ps ON ps.id = oi.product_size_id
+JOIN dbo.product AS p ON p.id = ps.product_id
+JOIN dbo.manufacturer AS m ON m.id = p.manufacturer_id
+JOIN dbo.shoe_size AS sz ON sz.id = ps.size_id;
+GO
+Скачать
+1.2. Данные
+02_seed.sql
+ =============================================================================
+   Файл sql02_seed.sql
+   Назначение заполнение справочников и демонстрационных данных.
+   ВНИМАНИЕ категории, подкатегории, производители, товары и пути к изображениям
+   должны соответствовать файлам Прил_2 (ресурсы с пометкой «import»).
+   ============================================================================= 
+
+USE ChudoObuvDB;
+GO
+
+INSERT dbo.user_role (code, name)
+VALUES ('CLIENT',  N'Клиент'),
+       ('MANAGER', N'Менеджер'),
+       ('ADMIN',   N'Администратор');
+GO
+
+ Список пользователей из файла ресурсов users.csv 
+INSERT dbo.app_user (full_name, login, role_id)
+SELECT v.full_name, v.login, r.id
+FROM (VALUES
+        (N'Иванов Иван Иванович',         'client1@mail.ru', 'CLIENT'),
+        (N'Петрова Анна Сергеевна',       'client2@mail.ru', 'CLIENT'),
+        (N'Смирнов Пётр Алексеевич',      'client3@mail.ru', 'CLIENT'),
+        (N'Менеджеров Максим Олегович',   'manager@mail.ru', 'MANAGER'),
+        (N'Администраторов Олег Игоревич', 'admin@mail.ru',   'ADMIN')
+     ) AS v (full_name, login, role_code)
+JOIN dbo.user_role AS r ON r.code = v.role_code;
+GO
+
+INSERT dbo.category (name)
+VALUES (N'Мужская обувь'), (N'Женская обувь');
+GO
+
+INSERT dbo.subcategory (category_id, name)
+SELECT c.id, v.name
+FROM (VALUES
+        (N'Мужская обувь', N'Кроссовки'),
+        (N'Мужская обувь', N'Ботинки'),
+        (N'Мужская обувь', N'Туфли'),
+        (N'Женская обувь', N'Балетки'),
+        (N'Женская обувь', N'Сапоги'),
+        (N'Женская обувь', N'Кроссовки')
+     ) AS v (category_name, name)
+JOIN dbo.category AS c ON c.name = v.category_name;
+GO
+
+INSERT dbo.manufacturer (name)
+VALUES (N'Kari'), (N'Caprice'), (N'Rieker'), (N'Marco Tozzi');
+GO
+
+INSERT dbo.shoe_size (value)
+VALUES (35.0), (36.0), (37.0), (38.0), (39.0), (40.0),
+       (41.0), (42.0), (43.0), (44.0), (45.0), (46.0);
+GO
+
+DECLARE @makerKari    INT = (SELECT id FROM dbo.manufacturer WHERE name = N'Kari');
+DECLARE @makerCaprice INT = (SELECT id FROM dbo.manufacturer WHERE name = N'Caprice');
+DECLARE @makerRieker  INT = (SELECT id FROM dbo.manufacturer WHERE name = N'Rieker');
+DECLARE @menSneakers  INT = (SELECT sc.id FROM dbo.subcategory AS sc
+                             JOIN dbo.category AS c ON c.id = sc.category_id
+                             WHERE c.name = N'Мужская обувь' AND sc.name = N'Кроссовки');
+DECLARE @menBoots     INT = (SELECT sc.id FROM dbo.subcategory AS sc
+                             JOIN dbo.category AS c ON c.id = sc.category_id
+                             WHERE c.name = N'Мужская обувь' AND sc.name = N'Ботинки');
+DECLARE @menShoes     INT = (SELECT sc.id FROM dbo.subcategory AS sc
+                             JOIN dbo.category AS c ON c.id = sc.category_id
+                             WHERE c.name = N'Мужская обувь' AND sc.name = N'Туфли');
+DECLARE @womenBallet  INT = (SELECT sc.id FROM dbo.subcategory AS sc
+                             JOIN dbo.category AS c ON c.id = sc.category_id
+                             WHERE c.name = N'Женская обувь' AND sc.name = N'Балетки');
+DECLARE @womenBoots   INT = (SELECT sc.id FROM dbo.subcategory AS sc
+                             JOIN dbo.category AS c ON c.id = sc.category_id
+                             WHERE c.name = N'Женская обувь' AND sc.name = N'Сапоги');
+DECLARE @womenSneak   INT = (SELECT sc.id FROM dbo.subcategory AS sc
+                             JOIN dbo.category AS c ON c.id = sc.category_id
+                             WHERE c.name = N'Женская обувь' AND sc.name = N'Кроссовки');
+
+INSERT dbo.product (article, name, subcategory_id, manufacturer_id, description,
+                    composition, price, image_path)
+VALUES
+('AR0001', N'Кроссовки городские', @menSneakers, @makerKari,
+ N'Кроссовки для повседневной носки на каждый день.', N'Текстиль, резина', 8990.00, '1.jpg'),
+('AR0002', N'Ботинки зимние', @menBoots, @makerRieker,
+ N'Утеплённые ботинки на натуральном меху.', N'Натуральная кожа, мех', 13490.00, '2.jpg'),
+('AR0003', N'Туфли классические', @menShoes, @makerCaprice,
+ N'Классические туфли для делового стиля.', N'Натуральная кожа', 11200.00, '3.jpg'),
+('AR0004', N'Балетки', @womenBallet, @makerCaprice,
+ N'Лёгкие балетки для повседневного образа.', N'Текстиль, кожа', 5490.00, '4.jpg'),
+('AR0005', N'Сапоги демисезонные', @womenBoots, @makerRieker,
+ N'Сапоги на устойчивом каблуке.', N'Искусственная кожа', 9990.00, '5.jpg'),
+('AR0006', N'Кроссовки женские', @womenSneak, @makerKari,
+ N'Спортивные кроссовки для бега и прогулок.', N'Текстиль, полиуретан', 7290.00, '6.jpg');
+GO
+
+ Остатки. AR0003 — две пары попадает под подсветку (количество = 3).
+   AR0001 — десять пар «много». AR0005 — шесть пар «много». 
+DECLARE @p1 INT = (SELECT id FROM dbo.product WHERE article = 'AR0001');
+DECLARE @p2 INT = (SELECT id FROM dbo.product WHERE article = 'AR0002');
+DECLARE @p3 INT = (SELECT id FROM dbo.product WHERE article = 'AR0003');
+DECLARE @p4 INT = (SELECT id FROM dbo.product WHERE article = 'AR0004');
+DECLARE @p5 INT = (SELECT id FROM dbo.product WHERE article = 'AR0005');
+DECLARE @p6 INT = (SELECT id FROM dbo.product WHERE article = 'AR0006');
+
+INSERT dbo.product_size (product_id, size_id, quantity)
+SELECT @p1, s.id, 2 FROM dbo.shoe_size AS s WHERE s.value BETWEEN 40 AND 44;
+INSERT dbo.product_size (product_id, size_id, quantity)
+SELECT @p2, s.id, 2 FROM dbo.shoe_size AS s WHERE s.value BETWEEN 41 AND 44;
+INSERT dbo.product_size (product_id, size_id, quantity)
+SELECT @p3, s.id, 1 FROM dbo.shoe_size AS s WHERE s.value IN (42, 43);
+INSERT dbo.product_size (product_id, size_id, quantity)
+SELECT @p4, s.id, 1 FROM dbo.shoe_size AS s WHERE s.value BETWEEN 36 AND 39;
+INSERT dbo.product_size (product_id, size_id, quantity)
+SELECT @p5, s.id, 1 FROM dbo.shoe_size AS s WHERE s.value BETWEEN 36 AND 41;
+INSERT dbo.product_size (product_id, size_id, quantity)
+SELECT @p6, s.id, 1 FROM dbo.shoe_size AS s WHERE s.value BETWEEN 36 AND 41;
+GO
+
+INSERT dbo.order_status (name) VALUES (N'Новый'), (N'Подтверждён'), (N'Отменён');
+GO
+
+ Демонстрационные заказы заказ прошлого месяца по AR0001 лишает эту модель
+   скидки; по остальным моделям заказов нет — действует скидка 25%. 
+DECLARE @clientId  INT = (SELECT id FROM dbo.app_user WHERE login = 'client1@mail.ru');
+DECLARE @statusNew INT = (SELECT id FROM dbo.order_status WHERE name = N'Новый');
+DECLARE @p1 INT = (SELECT id FROM dbo.product WHERE article = 'AR0001');
+DECLARE @p2 INT = (SELECT id FROM dbo.product WHERE article = 'AR0002');
+
+INSERT dbo.customer_order (order_date, user_id, status_id)
+VALUES (DATEADD(MONTH, -1, SYSDATETIME()), @clientId, @statusNew);
+DECLARE @orderPrevious INT = SCOPE_IDENTITY();
+
+INSERT dbo.order_item (order_id, product_size_id, quantity, unit_price)
+SELECT @orderPrevious, ps.id, 1, 8990.00
+FROM dbo.product_size AS ps
+WHERE ps.product_id = @p1
+  AND ps.size_id = (SELECT id FROM dbo.shoe_size WHERE value = 42);
+
+INSERT dbo.customer_order (order_date, user_id, status_id)
+VALUES (SYSDATETIME(), @clientId, @statusNew);
+DECLARE @orderCurrent INT = SCOPE_IDENTITY();
+
+INSERT dbo.order_item (order_id, product_size_id, quantity, unit_price)
+SELECT @orderCurrent, ps.id, 1, 10117.50
+FROM dbo.product_size AS ps
+WHERE ps.product_id = @p2
+  AND ps.size_id = (SELECT id FROM dbo.shoe_size WHERE value = 42);
+GO
+Скачать
+1.3. Импорт данных из Прил_2
+03_import_from_files.sql
+ =============================================================================
+   Файл sql03_import_from_files.sql
+   Назначение импорт данных из файлов Прил_2 (ресурсы с пометкой «import»).
+   Порядок работы
+     1) извлечь файлы, сохранить как CSV в кодировке UTF-8, первая строка —
+        заголовки, разделитель «;»;
+     2) BULK INSERT во временные (staging) таблицы;
+     3) перенос в рабочие таблицы с проверкой дублей.
+   Пути к файлам заменить на фактические.
+   ============================================================================= 
+
+USE ChudoObuvDB;
+GO
+
+IF OBJECT_ID(N'dbo.stg_product', N'U') IS NOT NULL DROP TABLE dbo.stg_product;
+CREATE TABLE dbo.stg_product
+(
+    article           VARCHAR(20)   NULL,
+    name              NVARCHAR(150) NULL,
+    category_name     NVARCHAR(100) NULL,
+    subcategory_name  NVARCHAR(100) NULL,
+    manufacturer_name NVARCHAR(100) NULL,
+    description       NVARCHAR(1000) NULL,
+    composition       NVARCHAR(300)  NULL,
+    price             DECIMAL(10,2)  NULL,
+    image_file        NVARCHAR(260)  NULL,
+    total_quantity    INT            NULL
+);
+GO
+
+IF OBJECT_ID(N'dbo.stg_user', N'U') IS NOT NULL DROP TABLE dbo.stg_user;
+CREATE TABLE dbo.stg_user
+(
+    full_name NVARCHAR(150) NULL,
+    login     VARCHAR(100)  NULL,
+    role_code VARCHAR(32)   NULL
+);
+GO
+
+IF OBJECT_ID(N'dbo.stg_order', N'U') IS NOT NULL DROP TABLE dbo.stg_order;
+CREATE TABLE dbo.stg_order
+(
+    login      VARCHAR(100) NULL,
+    article    VARCHAR(20)  NULL,
+    size_value DECIMAL(3,1) NULL,
+    quantity   INT          NULL,
+    order_date DATETIME2(0) NULL,
+    unit_price DECIMAL(10,2) NULL
+);
+GO
+
+BULK INSERT dbo.stg_product
+FROM 'CimportProduct.csv'
+WITH (FORMAT = 'CSV', FIRSTROW = 2, CODEPAGE = '65001', FIELDTERMINATOR = ';',
+      ROWTERMINATOR = '0x0a', TABLOCK);
+GO
+
+BULK INSERT dbo.stg_user
+FROM 'CimportUsers.csv'
+WITH (FORMAT = 'CSV', FIRSTROW = 2, CODEPAGE = '65001', FIELDTERMINATOR = ';',
+      ROWTERMINATOR = '0x0a', TABLOCK);
+GO
+
+BULK INSERT dbo.stg_order
+FROM 'CimportOrders.csv'
+WITH (FORMAT = 'CSV', FIRSTROW = 2, CODEPAGE = '65001', FIELDTERMINATOR = ';',
+      ROWTERMINATOR = '0x0a', TABLOCK);
+GO
+
+INSERT dbo.category (name)
+SELECT DISTINCT sp.category_name
+FROM dbo.stg_product AS sp
+WHERE sp.category_name IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM dbo.category AS c WHERE c.name = sp.category_name);
+GO
+
+INSERT dbo.subcategory (category_id, name)
+SELECT DISTINCT c.id, sp.subcategory_name
+FROM dbo.stg_product AS sp
+JOIN dbo.category AS c ON c.name = sp.category_name
+WHERE sp.subcategory_name IS NOT NULL
+  AND NOT EXISTS
+  (
+      SELECT 1 FROM dbo.subcategory AS sc
+      WHERE sc.category_id = c.id AND sc.name = sp.subcategory_name
+  );
+GO
+
+INSERT dbo.manufacturer (name)
+SELECT DISTINCT sp.manufacturer_name
+FROM dbo.stg_product AS sp
+WHERE sp.manufacturer_name IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM dbo.manufacturer AS m WHERE m.name = sp.manufacturer_name);
+GO
+
+INSERT dbo.app_user (full_name, login, role_id)
+SELECT su.full_name, su.login, r.id
+FROM dbo.stg_user AS su
+JOIN dbo.user_role AS r ON r.code = su.role_code
+WHERE NOT EXISTS (SELECT 1 FROM dbo.app_user AS u WHERE u.login = su.login);
+GO
+
+INSERT dbo.product (article, name, subcategory_id, manufacturer_id, description,
+                    composition, price, image_path)
+SELECT sp.article,
+       sp.name,
+       sc.id,
+       m.id,
+       sp.description,
+       sp.composition,
+       sp.price,
+       sp.image_file
+FROM dbo.stg_product AS sp
+JOIN dbo.category AS c ON c.name = sp.category_name
+JOIN dbo.subcategory AS sc ON sc.category_id = c.id AND sc.name = sp.subcategory_name
+JOIN dbo.manufacturer AS m ON m.name = sp.manufacturer_name
+WHERE NOT EXISTS (SELECT 1 FROM dbo.product AS p WHERE p.article = sp.article);
+GO
+
+ Количество пар из файла распределяется по размерному ряду модели
+   по одной паре на размер и остаток на последний размер диапазона. 
+INSERT dbo.product_size (product_id, size_id, quantity)
+SELECT p.id,
+       s.id,
+       CASE WHEN s.value = 41.0
+            THEN sp.total_quantity - 3
+            ELSE 1
+       END
+FROM dbo.stg_product AS sp
+JOIN dbo.product AS p ON p.article = sp.article
+JOIN dbo.shoe_size AS s ON s.value BETWEEN 38 AND 41
+WHERE sp.total_quantity IS NOT NULL
+  AND sp.total_quantity = 4
+  AND NOT EXISTS (SELECT 1 FROM dbo.product_size AS ps WHERE ps.product_id = p.id);
+GO
+
+INSERT dbo.customer_order (order_date, user_id, status_id)
+SELECT so.order_date,
+       u.id,
+       (SELECT id FROM dbo.order_status WHERE name = N'Подтверждён')
+FROM dbo.stg_order AS so
+JOIN dbo.app_user AS u ON u.login = so.login
+WHERE NOT EXISTS
+(
+    SELECT 1 FROM dbo.customer_order AS o
+    WHERE o.order_date = so.order_date AND o.user_id = u.id
+);
+GO
+
+DROP TABLE dbo.stg_product, dbo.stg_user, dbo.stg_order;
+GO
+Скачать
+Проверка SELECT id, name, category_name, subcategory_name, total_quantity, availability_label, price_with_discount FROM dbo.vw_product_card ORDER BY name;
+
+1.4. Файл .dt для 1С
+.dt — бинарная выгрузка информационной базы, текстом не формируется. Порядок 1СПредприятие → создать пустую ИБ → Конфигуратор → перенести структуру из п.1.1 (справочники Категории, Подкатегории, Производители, МоделиОбуви, РазмерыОбуви, Пользователи; документы Заказ, СтрокаЗаказа; регистр ОстаткиТоваров) → загрузить данные из Прил_2 → Администрирование → «Выгрузить информационную базу…» → sqlChudoObuv.dt. Если платформа не 1С — сдаётся скрипт БД с данными (01_schema.sql + 02_seed.sql).
+
+2. Приложение
+2.1. Проект
+ChudoObuv.App.csproj
+Project Sdk=Microsoft.NET.Sdk
+
+  PropertyGroup
+    OutputTypeWinExeOutputType
+    TargetFrameworknet8.0-windowsTargetFramework
+    UseWPFtrueUseWPF
+    NullableenableNullable
+    ImplicitUsingsenableImplicitUsings
+    RootNamespaceChudoObuv.AppRootNamespace
+    AssemblyNameChudoObuvAssemblyName
+    ApplicationIconResourcesicon.icoApplicationIcon
+    ProductЧудо Обувь — система оформления заказов обувиProduct
+    Version1.0.0Version
+  PropertyGroup
+
+  ItemGroup
+    PackageReference Include=Microsoft.Data.SqlClient Version=5.2.1 
+  ItemGroup
+
+  ItemGroup
+    Resource Include=Resourcesicon.ico 
+    Resource Include=Resourceslogo.png 
+    Resource Include=Resourcespicture.png 
+    None Include=Images. CopyToOutputDirectory=PreserveNewest 
+  ItemGroup
+
+Project
+Скачать
+2.2. Точка входа и стили
+App.xaml
+Application xClass=ChudoObuv.App.App
+             xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+             xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+             xmlnsinfra=clr-namespaceChudoObuv.App.Infrastructure
+             ShutdownMode=OnMainWindowClose
+    Application.Resources
+        ResourceDictionary
+            ResourceDictionary.MergedDictionaries
+                ResourceDictionary Source=StylesTheme.xaml 
+            ResourceDictionary.MergedDictionaries
+
+            BooleanToVisibilityConverter xKey=BooleanToVisibility 
+            infraImagePathConverter xKey=ImagePathConverter 
+        ResourceDictionary
+    Application.Resources
+Application
+Скачать
+App.xaml.cs
+using System.Windows;
+using ChudoObuv.App.Views;
+
+namespace ChudoObuv.App;
+
+public partial class App  Application
+{
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+         Приложение стартует с каталога неавторизованный пользователь может
+         просматривать товары, а вход выполняется по кнопке «Войти».
+        var mainWindow = new MainWindow();
+        MainWindow = mainWindow;
+        mainWindow.Show();
+    }
+}
+Скачать
+Theme.xaml
+ResourceDictionary xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+                    xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+
+    !-- Цвета, шрифты и логотип — по руководству по стилю (Прил_3). --
+    FontFamily xKey=AppFontSegoe UIFontFamily
+
+    SolidColorBrush xKey=PrimaryBrush     Color=#2F4F6F 
+    SolidColorBrush xKey=SurfaceBrush     Color=#F5F6F8 
+    SolidColorBrush xKey=CardBrush        Color=#FFFFFF 
+    SolidColorBrush xKey=LowStockBrush    Color=#FFD6D6 
+    SolidColorBrush xKey=AccentBrush      Color=#C8102E 
+    SolidColorBrush xKey=TextBrush        Color=#1C1C1C 
+    SolidColorBrush xKey=MutedTextBrush   Color=#5A5A5A 
+    SolidColorBrush xKey=LineBrush        Color=#D6D6D6 
+    SolidColorBrush xKey=ErrorBrush       Color=#FFF2F2 
+
+    Style TargetType=TextBlock
+        Setter Property=FontFamily Value={StaticResource AppFont} 
+        Setter Property=FontSize Value=14 
+        Setter Property=Foreground Value={StaticResource TextBrush} 
+    Style
+
+    Style xKey=TitleText TargetType=TextBlock
+        Setter Property=FontFamily Value={StaticResource AppFont} 
+        Setter Property=FontSize Value=22 
+        Setter Property=FontWeight Value=SemiBold 
+    Style
+
+    Style xKey=CardTitleText TargetType=TextBlock
+        Setter Property=FontFamily Value={StaticResource AppFont} 
+        Setter Property=FontSize Value=17 
+        Setter Property=FontWeight Value=SemiBold 
+    Style
+
+    Style xKey=MutedText TargetType=TextBlock
+        Setter Property=FontFamily Value={StaticResource AppFont} 
+        Setter Property=FontSize Value=13 
+        Setter Property=Foreground Value={StaticResource MutedTextBrush} 
+    Style
+
+    Style xKey=PriceText TargetType=TextBlock
+        Setter Property=FontFamily Value={StaticResource AppFont} 
+        Setter Property=FontSize Value=20 
+        Setter Property=FontWeight Value=Bold 
+    Style
+
+    Style xKey=AppButton TargetType=Button
+        Setter Property=FontFamily Value={StaticResource AppFont} 
+        Setter Property=FontSize Value=14 
+        Setter Property=Padding Value=14,6 
+        Setter Property=Margin Value=4,0,0,0 
+        Setter Property=Background Value={StaticResource PrimaryBrush} 
+        Setter Property=Foreground Value=White 
+        Setter Property=BorderThickness Value=0 
+        Setter Property=Cursor Value=Hand 
+    Style
+
+    Style xKey=AppTextBox TargetType=TextBox
+        Setter Property=FontFamily Value={StaticResource AppFont} 
+        Setter Property=FontSize Value=14 
+        Setter Property=Padding Value=6,4 
+        Setter Property=BorderBrush Value={StaticResource LineBrush} 
+    Style
+
+    Style xKey=AppComboBox TargetType=ComboBox
+        Setter Property=FontFamily Value={StaticResource AppFont} 
+        Setter Property=FontSize Value=14 
+        Setter Property=Padding Value=6,4 
+        Setter Property=MinWidth Value=180 
+    Style
+
+    Style xKey=ProductCardBorder TargetType=Border
+        Setter Property=Background Value={StaticResource CardBrush} 
+        Setter Property=BorderBrush Value={StaticResource LineBrush} 
+        Setter Property=BorderThickness Value=1 
+        Setter Property=CornerRadius Value=6 
+        Setter Property=Padding Value=12 
+        Setter Property=Margin Value=0,0,0,10 
+        Setter Property=Cursor Value=Hand 
+        Style.Triggers
+            !-- Подсветка светло-красным доступное количество пар модели не более трёх. --
+            DataTrigger Binding={Binding IsLowStock} Value=True
+                Setter Property=Background Value={StaticResource LowStockBrush} 
+            DataTrigger
+        Style.Triggers
+    Style
+
+ResourceDictionary
+Скачать
+2.3. Модели и преобразователь изображений
+ImagePathConverter.cs
+using System.Globalization;
+using System.IO;
+using System.Windows.Data;
+using System.Windows.Media.Imaging;
+
+namespace ChudoObuv.App.Infrastructure;
+
+ summary
+ Преобразует относительный путь к изображению товара в BitmapImage.
+ Если путь не задан или файл отсутствует, возвращается картинка-заглушка
+ picture.png из ресурсов приложения.
+ summary
+public sealed class ImagePathConverter  IValueConverter
+{
+    private static readonly string ImagesRoot = Path.Combine(AppContext.BaseDirectory, Images);
+    private static readonly BitmapImage Stub = Load(packapplication,,,Resourcespicture.png);
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is not string relativePath  string.IsNullOrWhiteSpace(relativePath))
+        {
+            return Stub;
+        }
+
+        var fullPath = Path.Combine(ImagesRoot, relativePath);
+        if (!File.Exists(fullPath))
+        {
+            return Stub;
+        }
+
+        try
+        {
+            return Load(fullPath);
+        }
+        catch (IOException)
+        {
+            return Stub;
+        }
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =
+        throw new NotSupportedException();
+
+    private static BitmapImage Load(string path)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.UriSource = new Uri(path, UriKind.Absolute);
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+}
+Скачать
+Entities.cs
+using System.ComponentModel;
+using ChudoObuv.App.Services;
+
+namespace ChudoObuv.App.Models;
+
+ summaryАвторизованный пользователь системы.summary
+public sealed class AppUser
+{
+    public int Id { get; init; }
+    public string FullName { get; init; } = string.Empty;
+    public string Login { get; init; } = string.Empty;
+    public string RoleCode { get; init; } = string.Empty;
+    public string RoleName { get; init; } = string.Empty;
+
+    public override string ToString() = FullName;
+}
+
+ summaryКатегория товара; запись «Все категории» имеет Id = 0.summary
+public sealed class Category
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+}
+
+ summaryВариант сортировки каталога.summary
+public sealed class SortOption
+{
+    public SortOption(string key, string title)
+    {
+        Key = key;
+        Title = title;
+    }
+
+    public string Key { get; }
+    public string Title { get; }
+
+    public override string ToString() = Title;
+}
+
+ summaryКарточка товара из представления vw_product_card.summary
+public sealed class ProductCard
+{
+    public int Id { get; init; }
+    public string Article { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public int CategoryId { get; init; }
+    public string CategoryName { get; init; } = string.Empty;
+    public int SubcategoryId { get; init; }
+    public string SubcategoryName { get; init; } = string.Empty;
+    public int ManufacturerId { get; init; }
+    public string ManufacturerName { get; init; } = string.Empty;
+    public string Description { get; init; }
+    public string Composition { get; init; }
+    public decimal Price { get; init; }
+    public decimal PriceWithDiscount { get; init; }
+    public int TotalQuantity { get; init; }
+    public string AvailabilityLabel { get; init; } = string.Empty;
+    public bool HasOrdersInPreviousMonth { get; init; }
+    public string ImagePath { get; init; }
+
+     summaryЗаголовок карточки по макету «Производство  Наименование».summary
+    public string Header = ${ManufacturerName}  {Name};
+
+     summaryКатегория и подкатегория одной строкой.summary
+    public string CategoryTitle = string.IsNullOrWhiteSpace(SubcategoryName)
+         CategoryName
+         ${CategoryName}  {SubcategoryName};
+
+    public bool HasDiscount = PriceWithDiscount  Price;
+
+     summaryТовары с остатком не более трёх пар подсвечиваются светло-красным.summary
+    public bool IsLowStock = TotalQuantity = 3;
+}
+
+ summaryРазмер модели с доступным количеством пар.summary
+public sealed class SizeOption
+{
+    public int ProductSizeId { get; init; }
+    public decimal SizeValue { get; init; }
+    public int AvailableQuantity { get; init; }
+
+    public string Display = $Размер {SizeValue0.#} (доступно {AvailableQuantity} пар);
+}
+
+ summaryПозиция заказа для отображения в списке состава.summary
+public sealed class OrderItemRow
+{
+    public int Id { get; init; }
+    public int OrderId { get; init; }
+    public int ProductSizeId { get; init; }
+    public string ProductName { get; init; } = string.Empty;
+    public string ManufacturerName { get; init; } = string.Empty;
+    public decimal SizeValue { get; init; }
+    public int Quantity { get; init; }
+    public decimal UnitPrice { get; init; }
+    public decimal LineTotal { get; init; }
+}
+
+ summaryЗаказ для списка заказов.summary
+public sealed class OrderRow
+{
+    public int Id { get; init; }
+    public DateTime OrderDate { get; init; }
+    public int UserId { get; init; }
+    public string CustomerFullName { get; init; } = string.Empty;
+    public string StatusName { get; init; } = string.Empty;
+    public int ItemsCount { get; init; }
+    public decimal TotalAmount { get; init; }
+}
+
+ summaryПозиция формируемого заказа количество изменяется пользователем.summary
+public sealed class CartLine  INotifyPropertyChanged
+{
+    private int _quantity;
+
+    public int ProductSizeId { get; init; }
+    public int ProductId { get; init; }
+    public string ProductName { get; init; } = string.Empty;
+    public string ManufacturerName { get; init; } = string.Empty;
+    public decimal SizeValue { get; init; }
+    public decimal UnitPrice { get; init; }
+
+     summaryМаксимально доступное количество пар в этом размере.summary
+    public int MaxQuantity { get; init; }
+
+    public string SizeText = $Размер {SizeValue0.#};
+
+    public int Quantity
+    {
+        get = _quantity;
+        set
+        {
+            if (value == _quantity)
+            {
+                return;
+            }
+
+            _quantity = value;
+            OnPropertyChanged(nameof(Quantity));
+            OnPropertyChanged(nameof(LineTotal));
+        }
+    }
+
+    public decimal LineTotal = PriceCalculator.CalculateLineTotal(UnitPrice, Quantity);
+
+    public event PropertyChangedEventHandler PropertyChanged;
+
+    private void OnPropertyChanged(string propertyName) =
+        PropertyChanged.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
+Скачать
+2.4. Сервисы и доступ к данным
+PriceCalculator.cs
+using ChudoObuv.App.Models;
+
+namespace ChudoObuv.App.Services;
+
+ summary
+ Алгоритм расчёта цены с учётом скидки скидка 25% на модели, по которым
+ в предыдущем календарном месяце (относительно даты расчёта) не было заказов.
+ То же правило реализовано в БД dbo.fn_has_orders_in_previous_month.
+ summary
+internal static class PriceCalculator
+{
+    public const decimal DiscountRate = 0.25m;
+
+     summaryВозвращает цену товара с учётом скидки.summary
+    public static decimal CalculateDiscountedPrice(decimal basePrice, bool hasOrdersInPreviousMonth)
+    {
+        if (basePrice = 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(basePrice), Цена товара должна быть больше нуля.);
+        }
+
+        if (!hasOrdersInPreviousMonth)
+        {
+            return decimal.Round(basePrice  (1 - DiscountRate), 2, MidpointRounding.AwayFromZero);
+        }
+
+        return basePrice;
+    }
+
+     summaryСтоимость одной позиции заказа.summary
+    public static decimal CalculateLineTotal(decimal unitPrice, int quantity) =
+        decimal.Round(unitPrice  quantity, 2, MidpointRounding.AwayFromZero);
+
+     summaryИтоговая сумма заказа.summary
+    public static decimal CalculateOrderTotal(IEnumerableCartLine lines) =
+        lines.Sum(line = CalculateLineTotal(line.UnitPrice, line.Quantity));
+}
+Скачать
+AppSession.cs
+using System.Collections.ObjectModel;
+using ChudoObuv.App.Models;
+
+namespace ChudoObuv.App.Services;
+
+ summaryТекущий сеанс авторизованный пользователь и формируемый заказ.summary
+internal static class AppSession
+{
+     summarynull — неавторизованный пользователь (гость).summary
+    public static AppUser CurrentUser { get; set; }
+
+    public static ObservableCollectionCartLine Cart { get; } = new();
+
+    public static bool IsAuthenticated = CurrentUser is not null;
+
+     summaryМенеджер и администратор управляют заказами.summary
+    public static bool IsManager = CurrentUser.RoleCode is MANAGER or ADMIN;
+
+     summaryТолько администратор редактирует существующие заказы.summary
+    public static bool IsAdmin = CurrentUser.RoleCode == ADMIN;
+
+    public static void Reset()
+    {
+        CurrentUser = null;
+        Cart.Clear();
+    }
+}
+Скачать
+Database.cs
+using System.Data;
+using Microsoft.Data.SqlClient;
+
+namespace ChudoObuv.App.Data;
+
+ summaryЕдиная точка доступа к базе данных приложения.summary
+internal static class Database
+{
+     Строку подключения можно переопределить переменной среды CHUDO_OBUV_CONN.
+    public static string ConnectionString { get; } =
+        Environment.GetEnvironmentVariable(CHUDO_OBUV_CONN)
+         @Server=localhost;Database=ChudoObuvDB;Integrated Security=true;TrustServerCertificate=true;Encrypt=false;
+
+    public static SqlConnection OpenConnection()
+    {
+        var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+        return connection;
+    }
+
+    public static DataTable Query(string sql, ActionSqlParameterCollection configureParameters = null)
+    {
+        using var connection = OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        configureParameters.Invoke(command.Parameters);
+        using var adapter = new SqlDataAdapter(command);
+        var table = new DataTable();
+        adapter.Fill(table);
+        return table;
+    }
+
+    public static int Execute(string sql, ActionSqlParameterCollection configureParameters = null)
+    {
+        using var connection = OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        configureParameters.Invoke(command.Parameters);
+        return command.ExecuteNonQuery();
+    }
+}
+Скачать
+UserRepository.cs
+using Microsoft.Data.SqlClient;
+using ChudoObuv.App.Models;
+
+namespace ChudoObuv.App.Data;
+
+internal static class UserRepository
+{
+     summary
+     Авторизация без пароля вход возможен только по логину из списка
+     пользователей системы (ресурс users.csv, загруженный в dbo.app_user).
+     summary
+    public static AppUser Authenticate(string login)
+    {
+        const string sql = @
+            SELECT u.id, u.full_name, u.login, r.code AS role_code, r.name AS role_name
+            FROM dbo.app_user AS u
+            JOIN dbo.user_role AS r ON r.id = u.role_id
+            WHERE u.login = @login;;
+
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue(@login, login.Trim());
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        return new AppUser
+        {
+            Id = reader.GetInt32(0),
+            FullName = reader.GetString(1),
+            Login = reader.GetString(2),
+            RoleCode = reader.GetString(3),
+            RoleName = reader.GetString(4)
+        };
+    }
+
+     summaryКлиенты — для выбора владельца заказа менеджером и администратором.summary
+    public static ListAppUser GetClients()
+    {
+        const string sql = @
+            SELECT u.id, u.full_name, u.login, r.code, r.name
+            FROM dbo.app_user AS u
+            JOIN dbo.user_role AS r ON r.id = u.role_id
+            WHERE r.code = 'CLIENT'
+            ORDER BY u.full_name;;
+
+        var result = new ListAppUser();
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(new AppUser
+            {
+                Id = reader.GetInt32(0),
+                FullName = reader.GetString(1),
+                Login = reader.GetString(2),
+                RoleCode = reader.GetString(3),
+                RoleName = reader.GetString(4)
+            });
+        }
+
+        return result;
+    }
+}
+Скачать
+ProductRepository.cs
+using Microsoft.Data.SqlClient;
+using ChudoObuv.App.Models;
+
+namespace ChudoObuv.App.Data;
+
+internal static class ProductRepository
+{
+     summaryПорядок столбцов соответствует представлению dbo.vw_product_card.summary
+    private const string CardColumns = @
+        id, article, name, category_id, category_name, subcategory_id, subcategory_name,
+        manufacturer_id, manufacturer_name, description, composition, price,
+        total_quantity, availability_label, has_orders_in_previous_month,
+        price_with_discount, image_path;
+
+    public static ListProductCard GetCatalog()
+    {
+        var sql = $SELECT {CardColumns} FROM dbo.vw_product_card;;
+
+        var result = new ListProductCard();
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(MapCard(reader));
+        }
+
+        return result;
+    }
+
+    public static ProductCard GetById(int productId)
+    {
+        var sql = $SELECT {CardColumns} FROM dbo.vw_product_card WHERE id = @id;;
+
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue(@id, productId);
+        using var reader = command.ExecuteReader();
+        return reader.Read()  MapCard(reader)  null;
+    }
+
+     summaryВсе размеры модели с количеством доступных пар.summary
+    public static ListSizeOption GetSizes(int productId)
+    {
+        const string sql = @
+            SELECT ps.id, s.value, ps.quantity
+            FROM dbo.product_size AS ps
+            JOIN dbo.shoe_size AS s ON s.id = ps.size_id
+            WHERE ps.product_id = @productId
+            ORDER BY s.value;;
+
+        var result = new ListSizeOption();
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue(@productId, productId);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(new SizeOption
+            {
+                ProductSizeId = reader.GetInt32(0),
+                SizeValue = reader.GetDecimal(1),
+                AvailableQuantity = reader.GetInt32(2)
+            });
+        }
+
+        return result;
+    }
+
+     summaryКатегории из базы данных — для выпадающего списка фильтрации.summary
+    public static ListCategory GetCategories()
+    {
+        const string sql = SELECT id, name FROM dbo.category ORDER BY name;;
+
+        var result = new ListCategory();
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(new Category { Id = reader.GetInt32(0), Name = reader.GetString(1) });
+        }
+
+        return result;
+    }
+
+    private static ProductCard MapCard(SqlDataReader reader) = new()
+    {
+        Id = reader.GetInt32(0),
+        Article = reader.GetString(1),
+        Name = reader.GetString(2),
+        CategoryId = reader.GetInt32(3),
+        CategoryName = reader.GetString(4),
+        SubcategoryId = reader.GetInt32(5),
+        SubcategoryName = reader.GetString(6),
+        ManufacturerId = reader.GetInt32(7),
+        ManufacturerName = reader.GetString(8),
+        Description = reader.IsDBNull(9)  null  reader.GetString(9),
+        Composition = reader.IsDBNull(10)  null  reader.GetString(10),
+        Price = reader.GetDecimal(11),
+        TotalQuantity = reader.GetInt32(12),
+        AvailabilityLabel = reader.GetString(13),
+        HasOrdersInPreviousMonth = reader.GetBoolean(14),
+        PriceWithDiscount = reader.GetDecimal(15),
+        ImagePath = reader.IsDBNull(16)  null  reader.GetString(16)
+    };
+}
+Скачать
+OrderRepository.cs
+using Microsoft.Data.SqlClient;
+using ChudoObuv.App.Models;
+
+namespace ChudoObuv.App.Data;
+
+internal static class OrderRepository
+{
+    public static ListOrderRow GetOrders()
+    {
+        const string sql = @
+            SELECT id, order_date, user_id, customer_full_name, status_name, items_count, total_amount
+            FROM dbo.vw_order_list
+            ORDER BY order_date DESC, id DESC;;
+
+        var result = new ListOrderRow();
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(new OrderRow
+            {
+                Id = reader.GetInt32(0),
+                OrderDate = reader.GetDateTime(1),
+                UserId = reader.GetInt32(2),
+                CustomerFullName = reader.GetString(3),
+                StatusName = reader.GetString(4),
+                ItemsCount = reader.GetInt32(5),
+                TotalAmount = reader.GetDecimal(6)
+            });
+        }
+
+        return result;
+    }
+
+    public static ListOrderItemRow GetItems(int orderId)
+    {
+        const string sql = @
+            SELECT id, order_id, product_size_id, product_name, manufacturer_name,
+                   size_value, quantity, unit_price, line_total
+            FROM dbo.vw_order_items
+            WHERE order_id = @orderId
+            ORDER BY product_name;;
+
+        var result = new ListOrderItemRow();
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue(@orderId, orderId);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(new OrderItemRow
+            {
+                Id = reader.GetInt32(0),
+                OrderId = reader.GetInt32(1),
+                ProductSizeId = reader.GetInt32(2),
+                ProductName = reader.GetString(3),
+                ManufacturerName = reader.GetString(4),
+                SizeValue = reader.GetDecimal(5),
+                Quantity = reader.GetInt32(6),
+                UnitPrice = reader.GetDecimal(7),
+                LineTotal = reader.GetDecimal(8)
+            });
+        }
+
+        return result;
+    }
+
+     summary
+     Оформление заказа списание доступного количества пар и запись заказа
+     выполняются в одной транзакции. Дата заказа сохраняется автоматически.
+     summary
+    public static int CreateOrder(int userId, IReadOnlyCollectionCartLine lines)
+    {
+        if (lines.Count == 0)
+        {
+            throw new InvalidOperationException(Заказ не содержит ни одной товарной позиции.);
+        }
+
+        using var connection = Database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        try
+        {
+            foreach (var line in lines)
+            {
+                ReserveStock(connection, transaction, line.ProductSizeId, line.Quantity,
+                    ${line.ProductName}, размер {line.SizeValue0.#});
+            }
+
+            const string insertOrderSql = @
+                INSERT dbo.customer_order (order_date, user_id, status_id)
+                VALUES (SYSDATETIME(), @userId, (SELECT id FROM dbo.order_status WHERE name = N'Новый'));
+                SELECT CAST(SCOPE_IDENTITY() AS INT);;
+
+            using var orderCommand = new SqlCommand(insertOrderSql, connection, transaction);
+            orderCommand.Parameters.AddWithValue(@userId, userId);
+            var orderId = (int)orderCommand.ExecuteScalar()!;
+
+            foreach (var line in lines)
+            {
+                const string insertItemSql = @
+                    INSERT dbo.order_item (order_id, product_size_id, quantity, unit_price)
+                    VALUES (@orderId, @productSizeId, @quantity, @unitPrice);;
+
+                using var itemCommand = new SqlCommand(insertItemSql, connection, transaction);
+                itemCommand.Parameters.AddWithValue(@orderId, orderId);
+                itemCommand.Parameters.AddWithValue(@productSizeId, line.ProductSizeId);
+                itemCommand.Parameters.AddWithValue(@quantity, line.Quantity);
+                itemCommand.Parameters.AddWithValue(@unitPrice, line.UnitPrice);
+                itemCommand.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+            return orderId;
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+     summaryУдаление заказа с возвратом количества пар в каталог.summary
+    public static void DeleteOrder(int orderId)
+    {
+        using var connection = Database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        try
+        {
+            RestoreStockForOrder(connection, transaction, orderId);
+
+            using var deleteCommand = new SqlCommand(
+                DELETE FROM dbo.customer_order WHERE id = @orderId;, connection, transaction);
+            deleteCommand.Parameters.AddWithValue(@orderId, orderId);
+            deleteCommand.ExecuteNonQuery();
+
+            transaction.Commit();
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+     summaryУдаление позиции заказа с возвратом количества пар в каталог.summary
+    public static void DeleteOrderItem(int orderItemId)
+    {
+        using var connection = Database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        try
+        {
+            RestoreStockForItem(connection, transaction, orderItemId);
+
+            using var deleteCommand = new SqlCommand(
+                DELETE FROM dbo.order_item WHERE id = @itemId;, connection, transaction);
+            deleteCommand.Parameters.AddWithValue(@itemId, orderItemId);
+            deleteCommand.ExecuteNonQuery();
+
+            transaction.Commit();
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+     summaryИзменение количества позиции заказа (редактирование заказа администратором).summary
+    public static void UpdateOrderItemQuantity(int orderItemId, int newQuantity)
+    {
+        if (newQuantity  1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(newQuantity),
+                Количество пар должно быть целым числом больше нуля.);
+        }
+
+        using var connection = Database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        try
+        {
+            var (currentQuantity, productSizeId) = ReadOrderItem(connection, transaction, orderItemId);
+
+            if (newQuantity  currentQuantity)
+            {
+                var difference = newQuantity - currentQuantity;
+                ReserveStock(connection, transaction, productSizeId, difference, выбранный размер);
+            }
+            else if (newQuantity  currentQuantity)
+            {
+                var difference = currentQuantity - newQuantity;
+                ReturnStock(connection, transaction, productSizeId, difference);
+            }
+
+            using var updateCommand = new SqlCommand(
+                UPDATE dbo.order_item SET quantity = @quantity WHERE id = @itemId;,
+                connection, transaction);
+            updateCommand.Parameters.AddWithValue(@quantity, newQuantity);
+            updateCommand.Parameters.AddWithValue(@itemId, orderItemId);
+            updateCommand.ExecuteNonQuery();
+
+            transaction.Commit();
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+     summaryИзменение даты заказа (редактирование заказа администратором).summary
+    public static void UpdateOrderDate(int orderId, DateTime orderDate)
+    {
+        if (orderDate.Date  DateTime.Today.AddDays(1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(orderDate),
+                Дата заказа не может быть в будущем.);
+        }
+
+        using var connection = Database.OpenConnection();
+        using var command = new SqlCommand(
+            UPDATE dbo.customer_order SET order_date = @orderDate WHERE id = @orderId;, connection);
+        command.Parameters.AddWithValue(@orderDate, orderDate);
+        command.Parameters.AddWithValue(@orderId, orderId);
+        command.ExecuteNonQuery();
+    }
+
+     summary
+     Списание пар. Условие quantity = @quantity защищает от одновременного
+     оформления одной и той же позиции разными пользователями.
+     summary
+    private static void ReserveStock(SqlConnection connection, SqlTransaction transaction,
+        int productSizeId, int quantity, string positionDescription)
+    {
+        const string sql = @
+            UPDATE dbo.product_size
+            SET quantity = quantity - @quantity
+            WHERE id = @productSizeId AND quantity = @quantity;;
+
+        using var command = new SqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue(@quantity, quantity);
+        command.Parameters.AddWithValue(@productSizeId, productSizeId);
+
+        if (command.ExecuteNonQuery() == 0)
+        {
+            throw new InvalidOperationException(
+                $Недостаточно пар в наличии {positionDescription}.  +
+                Обновите каталог и повторите выбор.);
+        }
+    }
+
+    private static void ReturnStock(SqlConnection connection, SqlTransaction transaction,
+        int productSizeId, int quantity)
+    {
+        const string sql = @
+            UPDATE dbo.product_size
+            SET quantity = quantity + @quantity
+            WHERE id = @productSizeId;;
+
+        using var command = new SqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue(@quantity, quantity);
+        command.Parameters.AddWithValue(@productSizeId, productSizeId);
+        command.ExecuteNonQuery();
+    }
+
+    private static void RestoreStockForOrder(SqlConnection connection, SqlTransaction transaction,
+        int orderId)
+    {
+        const string sql = @
+            UPDATE ps
+            SET ps.quantity = ps.quantity + oi.quantity
+            FROM dbo.product_size AS ps
+            JOIN dbo.order_item AS oi ON oi.product_size_id = ps.id
+            WHERE oi.order_id = @orderId;;
+
+        using var command = new SqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue(@orderId, orderId);
+        command.ExecuteNonQuery();
+    }
+
+    private static void RestoreStockForItem(SqlConnection connection, SqlTransaction transaction,
+        int orderItemId)
+    {
+        const string sql = @
+            UPDATE ps
+            SET ps.quantity = ps.quantity + oi.quantity
+            FROM dbo.product_size AS ps
+            JOIN dbo.order_item AS oi ON oi.product_size_id = ps.id
+            WHERE oi.id = @itemId;;
+
+        using var command = new SqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue(@itemId, orderItemId);
+        command.ExecuteNonQuery();
+    }
+
+    private static (int Quantity, int ProductSizeId) ReadOrderItem(SqlConnection connection,
+        SqlTransaction transaction, int orderItemId)
+    {
+        const string sql = @
+            SELECT quantity, product_size_id
+            FROM dbo.order_item
+            WHERE id = @itemId;;
+
+        using var command = new SqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue(@itemId, orderItemId);
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            throw new InvalidOperationException($Позиция заказа с идентификатором {orderItemId} не найдена.);
+        }
+
+        return (reader.GetInt32(0), reader.GetInt32(1));
+    }
+}
+Скачать
+2.5. Авторизация
+AuthWindow.xaml
+Window xClass=ChudoObuv.App.Views.AuthWindow
+        xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+        xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+        Title=Чудо Обувь  Вход в систему
+        Height=440 Width=560
+        WindowStartupLocation=CenterOwner
+        ResizeMode=CanMinimize
+        Icon=packapplication,,,Resourcesicon.ico
+    Grid Background={StaticResource SurfaceBrush}
+        Border Width=420 Padding=28 CornerRadius=8
+                Background={StaticResource CardBrush}
+                BorderBrush={StaticResource LineBrush} BorderThickness=1
+                VerticalAlignment=Center HorizontalAlignment=Center
+            StackPanel
+                Image Source=packapplication,,,Resourceslogo.png
+                       Height=72 Margin=0,0,0,16 
+                TextBlock Text=Чудо Обувь Style={StaticResource TitleText}
+                           HorizontalAlignment=Center 
+                TextBlock Text=Вход в систему оформления заказов
+                           Style={StaticResource MutedText}
+                           HorizontalAlignment=Center Margin=0,4,0,24 
+
+                TextBlock Text=Логин Margin=0,0,0,4 
+                TextBox xName=LoginBox Style={StaticResource AppTextBox} 
+
+                TextBlock Text=Пароль не требуется вход выполняется по логину из списка пользователей системы.
+                           Style={StaticResource MutedText} TextWrapping=Wrap Margin=0,10,0,20 
+
+                Button Content=Войти Style={StaticResource AppButton}
+                        HorizontalAlignment=Stretch Padding=0,8
+                        Click=OnLoginClick IsDefault=True 
+                Button Content=Отмена Style={StaticResource AppButton}
+                        HorizontalAlignment=Stretch Padding=0,8 Margin=4,8,0,0
+                        Click=OnCancelClick IsCancel=True 
+            StackPanel
+        Border
+    Grid
+Window
+Скачать
+using System.Windows;
+using ChudoObuv.App.Data;
+using ChudoObuv.App.Services;
+
+namespace ChudoObuv.App.Views;
+
+ summaryОкно авторизации вход только по логину, без пароля.summary
+public partial class AuthWindow  Window
+{
+    public AuthWindow()
+    {
+        InitializeComponent();
+        LoginBox.Focus();
+    }
+
+    private void OnLoginClick(object sender, RoutedEventArgs e)
+    {
+        var login = LoginBox.Text.Trim()  string.Empty;
+
+        if (login.Length == 0)
+        {
+            MessageBox.Show(this,
+                Введите логин. Логин указан в списке пользователей системы  +
+                (например, client1@mail.ru).,
+                Ошибка ввода, MessageBoxButton.OK, MessageBoxImage.Error);
+            LoginBox.Focus();
+            return;
+        }
+
+        try
+        {
+            var user = UserRepository.Authenticate(login);
+            if (user is null)
+            {
+                MessageBox.Show(this,
+                    $Пользователь с логином «{login}» не найден.nn +
+                    Проверьте написание логина или обратитесь к администратору системы.,
+                    Ошибка авторизации, MessageBoxButton.OK, MessageBoxImage.Error);
+                LoginBox.SelectAll();
+                LoginBox.Focus();
+                return;
+            }
+
+            AppSession.CurrentUser = user;
+            DialogResult = true;
+            Close();
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception)
+        {
+            MessageBox.Show(this,
+                Не удалось подключиться к базе данных ChudoObuvDB.nn +
+                Проверьте, что сервер MS SQL запущен и база данных создана  +
+                скриптом sql01_schema.sql.nn + exception.Message,
+                Ошибка подключения, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnCancelClick(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+}
+2.6. Главная форма — каталог
+MainWindow.xaml
+Window xClass=ChudoObuv.App.Views.MainWindow
+        xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+        xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+        Title=Чудо Обувь  Каталог товаров
+        Height=780 Width=1200
+        WindowStartupLocation=CenterScreen
+        Icon=packapplication,,,Resourcesicon.ico
+    DockPanel Background={StaticResource SurfaceBrush}
+
+        !-- Верхняя панель логотип, назначение страницы, состояние пользователя --
+        Border DockPanel.Dock=Top Background={StaticResource PrimaryBrush} Padding=16,10
+            Grid
+                Grid.ColumnDefinitions
+                    ColumnDefinition Width=Auto 
+                    ColumnDefinition Width= 
+                    ColumnDefinition Width=Auto 
+                Grid.ColumnDefinitions
+
+                Image Grid.Column=0 Height=46
+                       Source=packapplication,,,Resourceslogo.png
+                       Margin=0,0,14,0 
+
+                TextBlock Grid.Column=1 Text=Чудо Обувь — каталог моделей обуви
+                           Style={StaticResource TitleText} Foreground=White
+                           VerticalAlignment=Center 
+
+                StackPanel Grid.Column=2 Orientation=Horizontal VerticalAlignment=Center
+                    TextBlock Text={Binding UserInfo} Foreground=White
+                               VerticalAlignment=Center Margin=0,0,12,0 
+
+                    Button Content=Войти Style={StaticResource AppButton}
+                            Visibility={Binding LoginVisibility} Click=OnLoginClick 
+                    Button Content=Корзина Style={StaticResource AppButton}
+                            Visibility={Binding CartVisibility} Click=OnCartClick 
+                    Button Content=Заказы Style={StaticResource AppButton}
+                            Visibility={Binding OrdersVisibility} Click=OnOrdersClick 
+                    Button Content=Выход Style={StaticResource AppButton}
+                            Visibility={Binding LogoutVisibility} Click=OnLogoutClick 
+                StackPanel
+            Grid
+        Border
+
+        !-- Поиск, фильтрация и сортировка доступны только авторизованным пользователям --
+        Border DockPanel.Dock=Top Background={StaticResource CardBrush}
+                BorderBrush={StaticResource LineBrush} BorderThickness=0,0,0,1
+                Padding=16,10
+            Grid
+                Grid.RowDefinitions
+                    RowDefinition Height=Auto 
+                    RowDefinition Height=Auto 
+                Grid.RowDefinitions
+                Grid.ColumnDefinitions
+                    ColumnDefinition Width= 
+                    ColumnDefinition Width=Auto 
+                    ColumnDefinition Width=Auto 
+                Grid.ColumnDefinitions
+
+                TextBox xName=SearchBox Grid.Row=0 Grid.Column=0
+                         Style={StaticResource AppTextBox} Margin=0,0,16,0
+                         IsEnabled={Binding FilterEnabled}
+                         TextChanged=OnSearchTextChanged 
+
+                ComboBox xName=CategoryBox Grid.Row=0 Grid.Column=1
+                          Style={StaticResource AppComboBox} Margin=0,0,12,0
+                          ItemsSource={Binding Categories} DisplayMemberPath=Name
+                          IsEnabled={Binding FilterEnabled}
+                          SelectionChanged=OnFilterChanged 
+
+                ComboBox xName=SortBox Grid.Row=0 Grid.Column=2
+                          Style={StaticResource AppComboBox}
+                          ItemsSource={Binding SortOptions} DisplayMemberPath=Title
+                          IsEnabled={Binding FilterEnabled}
+                          SelectionChanged=OnFilterChanged 
+
+                TextBlock Grid.Row=1 Grid.ColumnSpan=3 Margin=0,8,0,0
+                           Style={StaticResource MutedText} TextWrapping=Wrap
+                           Visibility={Binding GuestHintVisibility}
+                           Text=Неавторизованный пользователь просматривает каталог без поиска, фильтрации и сортировки. Нажмите «Войти», чтобы получить полный доступ. 
+            Grid
+        Border
+
+        ScrollViewer VerticalScrollBarVisibility=Auto Padding=16
+            ItemsControl ItemsSource={Binding FilteredProducts}
+                ItemsControl.ItemTemplate
+                    DataTemplate
+                        Border Style={StaticResource ProductCardBorder}
+                                MouseLeftButtonUp=OnProductClick
+                            Grid
+                                Grid.ColumnDefinitions
+                                    ColumnDefinition Width=140 
+                                    ColumnDefinition Width= 
+                                    ColumnDefinition Width=Auto 
+                                Grid.ColumnDefinitions
+
+                                Image Grid.Column=0 Height=96 Stretch=Uniform
+                                       Source={Binding ImagePath, Converter={StaticResource ImagePathConverter}} 
+
+                                StackPanel Grid.Column=1 Margin=14,0,14,0 VerticalAlignment=Center
+                                    TextBlock Text={Binding Header} Style={StaticResource CardTitleText}
+                                               TextWrapping=Wrap 
+                                    TextBlock Text={Binding CategoryTitle} Style={StaticResource MutedText} 
+                                    TextBlock Style={StaticResource MutedText}
+                                               Text={Binding AvailabilityLabel, StringFormat=Количество {0}} 
+                                    TextBlock Text={Binding Composition} Style={StaticResource MutedText}
+                                               TextWrapping=Wrap 
+                                StackPanel
+
+                                StackPanel Grid.Column=2 VerticalAlignment=Center Width=160
+                                    TextBlock Text={Binding PriceWithDiscount, StringFormat={}{0N2} ₽}
+                                               Style={StaticResource PriceText} HorizontalAlignment=Right 
+                                    TextBlock Text={Binding Price, StringFormat={}{0N2} ₽}
+                                               HorizontalAlignment=Right Foreground=Gray
+                                               TextDecorations=Strikethrough
+                                               Visibility={Binding HasDiscount, Converter={StaticResource BooleanToVisibility}} 
+                                StackPanel
+                            Grid
+                        Border
+                    DataTemplate
+                ItemsControl.ItemTemplate
+            ItemsControl
+        ScrollViewer
+    DockPanel
+Window
+Скачать
+MainWindow.xaml.cs
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using ChudoObuv.App.Data;
+using ChudoObuv.App.Models;
+using ChudoObuv.App.Services;
+
+namespace ChudoObuv.App.Views;
+
+public partial class MainWindow  Window, INotifyPropertyChanged
+{
+    private ListProductCard _allProducts = new();
+
+    public ObservableCollectionProductCard FilteredProducts { get; } = new();
+
+    public ListCategory Categories { get; } = new();
+
+    public ListSortOption SortOptions { get; } = new()
+    {
+        new SortOption(none, Без сортировки),
+        new SortOption(price_asc, Цена по возрастанию),
+        new SortOption(price_desc, Цена по убыванию)
+    };
+
+    public string UserInfo = AppSession.CurrentUser is { } user
+         ${user.FullName} ({user.RoleName})
+         Неавторизованный пользователь;
+
+    public Visibility LoginVisibility =
+        AppSession.IsAuthenticated  Visibility.Collapsed  Visibility.Visible;
+
+    public Visibility CartVisibility =
+        AppSession.IsAuthenticated  Visibility.Visible  Visibility.Collapsed;
+
+    public Visibility OrdersVisibility =
+        AppSession.IsManager  Visibility.Visible  Visibility.Collapsed;
+
+    public Visibility LogoutVisibility =
+        AppSession.IsAuthenticated  Visibility.Visible  Visibility.Collapsed;
+
+    public Visibility GuestHintVisibility =
+        AppSession.IsAuthenticated  Visibility.Collapsed  Visibility.Visible;
+
+     summaryПоиск, фильтрация и сортировка доступны только авторизованным пользователям.summary
+    public bool FilterEnabled = AppSession.IsAuthenticated;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        Categories.Add(new Category { Id = 0, Name = Все категории });
+        Categories.AddRange(ProductRepository.GetCategories());
+
+        DataContext = this;
+        CategoryBox.SelectedIndex = 0;
+        SortBox.SelectedIndex = 0;
+
+        UpdateWindowTitle();
+        ReloadCatalog();
+    }
+
+    public event PropertyChangedEventHandler PropertyChanged;
+
+    private void ReloadCatalog()
+    {
+        _allProducts = ProductRepository.GetCatalog();
+        ApplyFilters();
+    }
+
+     summary
+     Поиск, фильтрация и сортировка применяются совместно и в реальном времени,
+     без нажатия кнопок. Ранее выбранная сортировка сохраняется.
+     summary
+    private void ApplyFilters()
+    {
+        IEnumerableProductCard query = _allProducts;
+
+        if (AppSession.IsAuthenticated)
+        {
+            var search = SearchBox.Text.Trim()  string.Empty;
+            if (search.Length  0)
+            {
+                 Поиск по наименованию и описанию товара.
+                query = query.Where(product =
+                    product.Name.Contains(search, StringComparison.OrdinalIgnoreCase) 
+                    (product.Description  string.Empty)
+                        .Contains(search, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (CategoryBox.SelectedItem is Category { Id  0 } category)
+            {
+                query = query.Where(product = product.CategoryId == category.Id);
+            }
+
+            query = (SortBox.SelectedItem as SortOption).Key switch
+            {
+                price_asc = query.OrderBy(product = product.PriceWithDiscount),
+                price_desc = query.OrderByDescending(product = product.PriceWithDiscount),
+                _ = query.OrderBy(product = product.Name)
+            };
+        }
+        else
+        {
+            query = query.OrderBy(product = product.Name);
+        }
+
+        FilteredProducts.Clear();
+        foreach (var product in query)
+        {
+            FilteredProducts.Add(product);
+        }
+    }
+
+    private void ResetFilterControls()
+    {
+        SearchBox.Text = string.Empty;
+        CategoryBox.SelectedIndex = 0;
+        SortBox.SelectedIndex = 0;
+    }
+
+    private void UpdateWindowTitle()
+    {
+        Title = AppSession.CurrentUser is { } user
+             $Чудо Обувь  Каталог товаров — {user.FullName}
+             Чудо Обувь  Каталог товаров — неавторизованный пользователь;
+    }
+
+     summaryОбновляет состояние интерфейса после входа или выхода из системы.summary
+    private void RaiseSessionStateChanged()
+    {
+        PropertyChanged.Invoke(this, new PropertyChangedEventArgs(nameof(UserInfo)));
+        PropertyChanged.Invoke(this, new PropertyChangedEventArgs(nameof(LoginVisibility)));
+        PropertyChanged.Invoke(this, new PropertyChangedEventArgs(nameof(CartVisibility)));
+        PropertyChanged.Invoke(this, new PropertyChangedEventArgs(nameof(OrdersVisibility)));
+        PropertyChanged.Invoke(this, new PropertyChangedEventArgs(nameof(LogoutVisibility)));
+        PropertyChanged.Invoke(this, new PropertyChangedEventArgs(nameof(GuestHintVisibility)));
+        PropertyChanged.Invoke(this, new PropertyChangedEventArgs(nameof(FilterEnabled)));
+    }
+
+    private void OnSearchTextChanged(object sender, TextChangedEventArgs e) = ApplyFilters();
+
+    private void OnFilterChanged(object sender, SelectionChangedEventArgs e) = ApplyFilters();
+
+    private void OnProductClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement).DataContext is not ProductCard product)
+        {
+            return;
+        }
+
+         Гость открывает карточку в режиме просмотра, без возможности заказа.
+        var productWindow = new ProductWindow(product.Id, AppSession.IsAuthenticated)
+        {
+            Owner = this
+        };
+        productWindow.ShowDialog();
+
+         Количество доступных пар могло измениться — обновляем каталог.
+        ReloadCatalog();
+    }
+
+    private void OnLoginClick(object sender, RoutedEventArgs e)
+    {
+        var authWindow = new AuthWindow { Owner = this };
+        if (authWindow.ShowDialog() != true)
+        {
+            return;
+        }
+
+        ResetFilterControls();
+        RaiseSessionStateChanged();
+        UpdateWindowTitle();
+        ReloadCatalog();
+    }
+
+    private void OnLogoutClick(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(this,
+            Выйти из системы Неподтверждённый заказ будет потерян.,
+            Подтверждение выхода, MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        AppSession.Reset();
+        ResetFilterControls();
+        RaiseSessionStateChanged();
+        UpdateWindowTitle();
+        ReloadCatalog();
+    }
+
+    private void OnCartClick(object sender, RoutedEventArgs e)
+    {
+        var cartWindow = new CartWindow { Owner = this };
+        cartWindow.ShowDialog();
+        ReloadCatalog();
+    }
+
+    private void OnOrdersClick(object sender, RoutedEventArgs e)
+    {
+        var ordersWindow = new OrdersWindow { Owner = this };
+        ordersWindow.ShowDialog();
+        ReloadCatalog();
+    }
+}
+Скачать
+2.7. Форма просмотра товара
+ProductWindow.xaml
+Window xClass=ChudoObuv.App.Views.ProductWindow
+        xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+        xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+        Title=Чудо Обувь  Просмотр товара
+        Height=700 Width=960
+        WindowStartupLocation=CenterOwner
+        Icon=packapplication,,,Resourcesicon.ico
+    Grid Background={StaticResource SurfaceBrush} Margin=16
+        Grid.RowDefinitions
+            RowDefinition Height=Auto 
+            RowDefinition Height= 
+            RowDefinition Height=Auto 
+        Grid.RowDefinitions
+
+        TextBlock Grid.Row=0 Text=Просмотр данных выбранного товара
+                   Style={StaticResource TitleText} Margin=0,0,0,12 
+
+        Border Grid.Row=1 Background={StaticResource CardBrush}
+                BorderBrush={StaticResource LineBrush} BorderThickness=1
+                CornerRadius=6 Padding=16
+            Grid
+                Grid.ColumnDefinitions
+                    ColumnDefinition Width=280 
+                    ColumnDefinition Width= 
+                Grid.ColumnDefinitions
+
+                Image Grid.Column=0 Height=240 Stretch=Uniform
+                       Source={Binding ImagePath, Converter={StaticResource ImagePathConverter}} 
+
+                StackPanel Grid.Column=1 Margin=20,0,0,0
+                    TextBlock Text={Binding Header} Style={StaticResource CardTitleText}
+                               TextWrapping=Wrap 
+                    TextBlock Margin=0,8,0,0
+                        Run Text=Категория  FontWeight=SemiBold 
+                        Run Text={Binding CategoryTitle, Mode=OneWay} 
+                    TextBlock
+                    TextBlock Margin=0,4,0,0 TextWrapping=Wrap
+                        Run Text=Состав  FontWeight=SemiBold 
+                        Run Text={Binding Composition, Mode=OneWay} 
+                    TextBlock
+                    TextBlock Margin=0,4,0,0 TextWrapping=Wrap
+                        Run Text=Описание  FontWeight=SemiBold 
+                        Run Text={Binding Description, Mode=OneWay} 
+                    TextBlock
+                    TextBlock Margin=0,4,0,0 TextWrapping=Wrap
+                        Run Text=Размерный ряд  FontWeight=SemiBold 
+                        Run Text={Binding SizesText, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay} 
+                    TextBlock
+                    TextBlock Margin=0,4,0,0
+                        Run Text=Доступно к заказу  FontWeight=SemiBold 
+                        Run Text={Binding AvailabilityLabel, Mode=OneWay} 
+                    TextBlock
+
+                    TextBlock Margin=0,14,0,0
+                               Text={Binding PriceWithDiscount, StringFormat=Цена со скидкой {0N2} ₽}
+                               Style={StaticResource PriceText} 
+                    TextBlock Text={Binding Price, StringFormat=Цена без скидки {0N2} ₽}
+                               Style={StaticResource MutedText}
+                               Visibility={Binding HasDiscount, Converter={StaticResource BooleanToVisibility}} 
+                StackPanel
+            Grid
+        Border
+
+        Border Grid.Row=2 Background={StaticResource CardBrush}
+                BorderBrush={StaticResource LineBrush} BorderThickness=1
+                CornerRadius=6 Padding=16 Margin=0,12,0,0
+            StackPanel
+                StackPanel Orientation=Horizontal
+                            Visibility={Binding OrderPanelVisibility, RelativeSource={RelativeSource AncestorType=Window}}
+                    TextBlock Text=Размер VerticalAlignment=Center Margin=0,0,8,0 
+                    ComboBox xName=SizeBox Style={StaticResource AppComboBox} MinWidth=260 
+
+                    TextBlock Text=Количество VerticalAlignment=Center Margin=16,0,8,0 
+                    TextBox xName=QuantityBox Style={StaticResource AppTextBox} Width=90
+                             PreviewTextInput=OnQuantityPreviewTextInput
+                             DataObject.Pasting=OnQuantityPasting 
+
+                    Button Content=Добавить в заказ Style={StaticResource AppButton}
+                            Margin=16,0,0,0 Click=OnAddToCartClick 
+                    Button Content=Перейти к оформлению Style={StaticResource AppButton}
+                            Click=OnGoToCartClick 
+                    Button Content=Назад Style={StaticResource AppButton} Click=OnBackClick 
+                StackPanel
+
+                StackPanel Visibility={Binding GuestHintVisibility, RelativeSource={RelativeSource AncestorType=Window}}
+                    TextBlock Style={StaticResource MutedText} TextWrapping=Wrap
+                               Margin=0,0,0,10
+                               Text=Оформление заказа доступно только авторизованным пользователям. Нажмите «Назад» и выполните вход по кнопке «Войти». 
+                    Button Content=Назад Style={StaticResource AppButton}
+                            HorizontalAlignment=Left Click=OnBackClick 
+                StackPanel
+            StackPanel
+        Border
+    Grid
+Window
+Скачать
+ProductWindow.xaml.cs
+using System.Windows;
+using System.Windows.Input;
+using ChudoObuv.App.Data;
+using ChudoObuv.App.Models;
+using ChudoObuv.App.Services;
+
+namespace ChudoObuv.App.Views;
+
+public partial class ProductWindow  Window
+{
+    private readonly ProductCard _product;
+    private readonly ListSizeOption _availableSizes;
+    private readonly bool _allowOrder;
+    private readonly ActionCartLine _onLineAdded;
+
+     summaryВсе размеры модели одной строкой — поле «Размерный ряд».summary
+    public string SizesText { get; }
+
+     summaryПанель оформления заказа скрыта для неавторизованного пользователя.summary
+    public Visibility OrderPanelVisibility =
+        _allowOrder  Visibility.Visible  Visibility.Collapsed;
+
+    public Visibility GuestHintVisibility =
+        _allowOrder  Visibility.Collapsed  Visibility.Visible;
+
+     summary
+     Форма просмотра товара.
+     allowOrder = false — режим просмотра для неавторизованного пользователя.
+     onLineAdded задаётся менеджером и администратором позиция попадает во
+     внешний формируемый заказ, а не в корзину клиента.
+     summary
+    public ProductWindow(int productId, bool allowOrder = true, ActionCartLine onLineAdded = null)
+    {
+        _product = ProductRepository.GetById(productId)
+             throw new InvalidOperationException($Товар с идентификатором {productId} не найден.);
+
+        _allowOrder = allowOrder;
+        _onLineAdded = onLineAdded;
+
+        var allSizes = ProductRepository.GetSizes(productId);
+        _availableSizes = allSizes.Where(size = size.AvailableQuantity  0).ToList();
+        SizesText = string.Join(, , allSizes.Select(size = size.SizeValue.ToString(0.#)));
+
+        InitializeComponent();
+        DataContext = _product;
+        Title = $Чудо Обувь  {_product.Name};
+
+        SizeBox.ItemsSource = _availableSizes;
+        SizeBox.DisplayMemberPath = nameof(SizeOption.Display);
+
+        if (_availableSizes.Count == 0)
+        {
+            SizeBox.IsEnabled = false;
+            QuantityBox.IsEnabled = false;
+            MessageBox.Show(this,
+                Для выбранной модели нет доступных для заказа размеров.n +
+                Вернитесь в каталог и выберите другую модель.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        else
+        {
+            SizeBox.SelectedIndex = 0;
+        }
+
+        QuantityBox.Text = 1;
+    }
+
+    private void OnQuantityPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+         Разрешены только цифры некорректный ввод блокируется в момент набора.
+        e.Handled = !e.Text.All(char.IsDigit);
+    }
+
+    private void OnQuantityPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        var pastedText = e.DataObject.GetData(typeof(string)) as string  string.Empty;
+        if (!pastedText.All(char.IsDigit))
+        {
+            e.CancelCommand();
+        }
+    }
+
+    private void OnAddToCartClick(object sender, RoutedEventArgs e)
+    {
+        if (SizeBox.SelectedItem is not SizeOption size)
+        {
+            MessageBox.Show(this, Выберите размер обуви из выпадающего списка.,
+                Ошибка ввода, MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (!int.TryParse(QuantityBox.Text, out var quantity)  quantity  1)
+        {
+            MessageBox.Show(this,
+                Количество пар должно быть целым числом больше нуля.  +
+                Исправьте значение в поле «Количество».,
+                Ошибка ввода, MessageBoxButton.OK, MessageBoxImage.Error);
+            QuantityBox.Focus();
+            return;
+        }
+
+        if (quantity  size.AvailableQuantity)
+        {
+            MessageBox.Show(this,
+                $В размере {size.SizeValue0.#} доступно только {size.AvailableQuantity} пар.n +
+                $Уменьшите количество до {size.AvailableQuantity} или выберите другой размер.,
+                Ошибка ввода, MessageBoxButton.OK, MessageBoxImage.Warning);
+            QuantityBox.Text = size.AvailableQuantity.ToString();
+            return;
+        }
+
+        var line = new CartLine
+        {
+            ProductSizeId = size.ProductSizeId,
+            ProductId = _product.Id,
+            ProductName = _product.Name,
+            ManufacturerName = _product.ManufacturerName,
+            SizeValue = size.SizeValue,
+            UnitPrice = _product.PriceWithDiscount,
+            MaxQuantity = size.AvailableQuantity,
+            Quantity = quantity
+        };
+
+        if (_onLineAdded is not null)
+        {
+            _onLineAdded(line);
+            Close();
+            return;
+        }
+
+        AddToCart(line);
+
+        MessageBox.Show(this,
+            $Товар добавлен в заказ {line.ProductName}, {line.ManufacturerName},  +
+            $размер {line.SizeValue0.#}, {line.Quantity} пар.n +
+            Для подтверждения заказа нажмите «Перейти к оформлению».,
+            Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+     summaryПовторный выбор того же размера увеличивает количество в корзине.summary
+    private static void AddToCart(CartLine line)
+    {
+        var existingLine = AppSession.Cart
+            .FirstOrDefault(item = item.ProductSizeId == line.ProductSizeId);
+
+        if (existingLine is null)
+        {
+            AppSession.Cart.Add(line);
+            return;
+        }
+
+        var newQuantity = existingLine.Quantity + line.Quantity;
+        existingLine.Quantity = Math.Min(newQuantity, existingLine.MaxQuantity);
+    }
+
+    private void OnGoToCartClick(object sender, RoutedEventArgs e)
+    {
+        if (AppSession.Cart.Count == 0)
+        {
+            MessageBox.Show(this,
+                Заказ пуст. Добавьте товарные позиции перед оформлением заказа.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var cartWindow = new CartWindow { Owner = this };
+        if (cartWindow.ShowDialog() == true)
+        {
+            Close();
+        }
+    }
+
+    private void OnBackClick(object sender, RoutedEventArgs e) = Close();
+}
+Скачать
+2.8. Корзина и подтверждение заказа
+CartWindow.xaml
+Window xClass=ChudoObuv.App.Views.CartWindow
+        xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+        xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+        Title=Чудо Обувь  Оформление заказа
+        Height=640 Width=940
+        WindowStartupLocation=CenterOwner
+        Icon=packapplication,,,Resourcesicon.ico
+    Grid Background={StaticResource SurfaceBrush} Margin=16
+        Grid.RowDefinitions
+            RowDefinition Height=Auto 
+            RowDefinition Height= 
+            RowDefinition Height=Auto 
+        Grid.RowDefinitions
+
+        StackPanel Grid.Row=0 Orientation=Horizontal Margin=0,0,0,12
+            TextBlock Text=Оформление заказа Style={StaticResource TitleText} 
+            TextBlock Text=Клиент VerticalAlignment=Center Margin=24,0,8,0
+                       Visibility={Binding CustomerSelectorVisibility} 
+            ComboBox xName=CustomerBox Width=280 Style={StaticResource AppComboBox}
+                      DisplayMemberPath=FullName Margin=0,4,0,0
+                      Visibility={Binding CustomerSelectorVisibility} 
+        StackPanel
+
+        Border Grid.Row=1 Background={StaticResource CardBrush}
+                BorderBrush={StaticResource LineBrush} BorderThickness=1
+                CornerRadius=6 Padding=12
+            ScrollViewer VerticalScrollBarVisibility=Auto
+                ItemsControl ItemsSource={Binding Lines}
+                    ItemsControl.ItemTemplate
+                        DataTemplate
+                            Grid Margin=0,0,0,10
+                                Grid.ColumnDefinitions
+                                    ColumnDefinition Width= 
+                                    ColumnDefinition Width=110 
+                                    ColumnDefinition Width=90 
+                                    ColumnDefinition Width=120 
+                                    ColumnDefinition Width=Auto 
+                                Grid.ColumnDefinitions
+
+                                StackPanel Grid.Column=0
+                                    TextBlock Text={Binding ProductName} FontWeight=SemiBold 
+                                    TextBlock Style={StaticResource MutedText}
+                                               Text={Binding ManufacturerName} 
+                                StackPanel
+
+                                TextBlock Grid.Column=1 Text={Binding SizeText}
+                                           VerticalAlignment=Center 
+
+                                TextBox Grid.Column=2 Style={StaticResource AppTextBox}
+                                         Text={Binding Quantity, UpdateSourceTrigger=PropertyChanged}
+                                         TextChanged=OnQuantityChanged
+                                         PreviewTextInput=OnQuantityPreviewTextInput
+                                         VerticalAlignment=Center 
+
+                                TextBlock Grid.Column=3 VerticalAlignment=Center
+                                           Text={Binding LineTotal, StringFormat={}{0N2} ₽} 
+
+                                Button Grid.Column=4 Content=Удалить
+                                        Style={StaticResource AppButton}
+                                        Click=OnRemoveLineClick 
+                            Grid
+                        DataTemplate
+                    ItemsControl.ItemTemplate
+                ItemsControl
+            ScrollViewer
+        Border
+
+        Border Grid.Row=2 Background={StaticResource CardBrush}
+                BorderBrush={StaticResource LineBrush} BorderThickness=1
+                CornerRadius=6 Padding=16 Margin=0,12,0,0
+            Grid
+                Grid.ColumnDefinitions
+                    ColumnDefinition Width= 
+                    ColumnDefinition Width=Auto 
+                Grid.ColumnDefinitions
+
+                TextBlock Grid.Column=0 xName=TotalText Style={StaticResource PriceText}
+                           VerticalAlignment=Center 
+
+                StackPanel Grid.Column=1 Orientation=Horizontal
+                    Button Content=Подтвердить заказ Style={StaticResource AppButton}
+                            Click=OnConfirmClick 
+                    Button Content=Отменить заказ Style={StaticResource AppButton}
+                            Click=OnCancelClick 
+                    Button Content=Назад Style={StaticResource AppButton} Click=OnBackClick 
+                StackPanel
+            Grid
+        Border
+    Grid
+Window
+Скачать
+CartWindow.xaml.cs
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using ChudoObuv.App.Data;
+using ChudoObuv.App.Models;
+using ChudoObuv.App.Services;
+
+namespace ChudoObuv.App.Views;
+
+public partial class CartWindow  Window
+{
+    private bool _isQuantityUpdating;
+
+    public IEnumerableCartLine Lines = AppSession.Cart;
+
+     summary
+     Менеджер и администратор могут оформить заказ на выбранного клиента,
+     остальные пользователи оформляют заказ только на себя.
+     summary
+    public ListAppUser Customers { get; } = new();
+
+    public Visibility CustomerSelectorVisibility =
+        AppSession.IsManager  Visibility.Visible  Visibility.Collapsed;
+
+    public CartWindow()
+    {
+        InitializeComponent();
+        DataContext = this;
+
+        FillCustomers();
+        UpdateTotal();
+    }
+
+    private void FillCustomers()
+    {
+        if (AppSession.CurrentUser is { } currentUser)
+        {
+            Customers.Add(currentUser);
+        }
+
+        if (AppSession.IsManager)
+        {
+            Customers.AddRange(UserRepository.GetClients());
+        }
+
+        CustomerBox.ItemsSource = Customers;
+        if (Customers.Count  0)
+        {
+            CustomerBox.SelectedIndex = 0;
+        }
+    }
+
+    private void OnQuantityPreviewTextInput(object sender, TextCompositionEventArgs e) =
+        e.Handled = !e.Text.All(char.IsDigit);
+
+    private void OnQuantityChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isQuantityUpdating  sender is not TextBox { DataContext CartLine line } textBox)
+        {
+            return;
+        }
+
+        if (!int.TryParse(textBox.Text, out var quantity)  quantity  1)
+        {
+            textBox.Background = (System.Windows.Media.Brush)FindResource(ErrorBrush);
+            return;
+        }
+
+        textBox.Background = System.Windows.Media.Brushes.White;
+
+         Количество ограничено доступным числом пар в выбранном размере.
+        if (quantity  line.MaxQuantity)
+        {
+            _isQuantityUpdating = true;
+            textBox.Text = line.MaxQuantity.ToString();
+            _isQuantityUpdating = false;
+
+            MessageBox.Show(this,
+                $В размере {line.SizeValue0.#} доступно только {line.MaxQuantity} пар.n +
+                Количество приведено к максимально доступному.,
+                Предупреждение, MessageBoxButton.OK, MessageBoxImage.Warning);
+
+            quantity = line.MaxQuantity;
+        }
+
+        line.Quantity = quantity;
+        UpdateTotal();
+    }
+
+    private void OnRemoveLineClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement).DataContext is not CartLine line)
+        {
+            return;
+        }
+
+        AppSession.Cart.Remove(line);
+        UpdateTotal();
+    }
+
+    private void UpdateTotal() =
+        TotalText.Text = $Итого {PriceCalculator.CalculateOrderTotal(AppSession.Cart)N2} ₽;
+
+    private void OnConfirmClick(object sender, RoutedEventArgs e)
+    {
+        if (AppSession.Cart.Count == 0)
+        {
+            MessageBox.Show(this, Заказ пуст добавьте хотя бы один товар.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (!AppSession.IsAuthenticated)
+        {
+            MessageBox.Show(this, Оформление заказа доступно только авторизованным пользователям.,
+                Ошибка, MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        var customer = CustomerBox.SelectedItem as AppUser  AppSession.CurrentUser!;
+
+        try
+        {
+            var orderId = OrderRepository.CreateOrder(customer.Id, AppSession.Cart);
+
+            MessageBox.Show(this,
+                $Заказ №{orderId} оформлен для клиента {customer.FullName}.n +
+                $Дата заказа {DateTime.Nowdd.MM.yyyy HHmm}.n +
+                Количество доступных товаров в каталоге обновлено.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+
+            AppSession.Cart.Clear();
+            DialogResult = true;
+            Close();
+        }
+        catch (InvalidOperationException exception)
+        {
+            MessageBox.Show(this,
+                ${exception.Message}nn +
+                Проверьте состав заказа возможно, часть товара уже заказана другими покупателями.,
+                Ошибка оформления заказа, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception)
+        {
+            MessageBox.Show(this,
+                Не удалось сохранить заказ в базе данных.n +
+                Проверьте соединение с сервером MS SQL и повторите попытку.nn +
+                exception.Message,
+                Ошибка базы данных, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnCancelClick(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(this,
+            Отменить формируемый заказ Все добавленные товарные позиции будут удалены.,
+            Подтверждение отмены, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+        if (answer == MessageBoxResult.Yes)
+        {
+            AppSession.Cart.Clear();
+            DialogResult = false;
+            Close();
+        }
+    }
+
+    private void OnBackClick(object sender, RoutedEventArgs e) = Close();
+}
+Скачать
+2.9. Заказы для менеджера и администратора
+OrdersWindow.xaml
+Window xClass=ChudoObuv.App.Views.OrdersWindow
+        xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+        xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+        Title=Чудо Обувь  Заказы
+        Height=720 Width=1120
+        WindowStartupLocation=CenterOwner
+        Icon=packapplication,,,Resourcesicon.ico
+    Grid Background={StaticResource SurfaceBrush} Margin=16
+        Grid.RowDefinitions
+            RowDefinition Height=Auto 
+            RowDefinition Height= 
+            RowDefinition Height=Auto 
+        Grid.RowDefinitions
+
+        TextBlock Grid.Row=0 Text=Список заказов Style={StaticResource TitleText}
+                   Margin=0,0,0,12 
+
+        Grid Grid.Row=1
+            Grid.ColumnDefinitions
+                ColumnDefinition Width=1.1 
+                ColumnDefinition Width=1 
+            Grid.ColumnDefinitions
+
+            DataGrid xName=OrdersGrid Grid.Column=0 AutoGenerateColumns=False
+                      IsReadOnly=True CanUserAddRows=False Margin=0,0,12,0
+                      SelectionChanged=OnOrderSelectionChanged
+                DataGrid.Columns
+                    DataGridTextColumn Header=Номер Binding={Binding Id} Width=60 
+                    DataGridTextColumn Header=Дата заказа Width=140
+                                        Binding={Binding OrderDate, StringFormat={}{0dd.MM.yyyy}} 
+                    DataGridTextColumn Header=ФИО клиента Width=
+                                        Binding={Binding CustomerFullName} 
+                    DataGridTextColumn Header=Статус Width=110 Binding={Binding StatusName} 
+                    DataGridTextColumn Header=Сумма, ₽ Width=110
+                                        Binding={Binding TotalAmount, StringFormat={}{0N2}} 
+                DataGrid.Columns
+            DataGrid
+
+            Border Grid.Column=1 Background={StaticResource CardBrush}
+                    BorderBrush={StaticResource LineBrush} BorderThickness=1
+                    CornerRadius=6 Padding=12
+                DockPanel
+                    TextBlock DockPanel.Dock=Top Text=Состав заказа
+                               Style={StaticResource CardTitleText} Margin=0,0,0,8 
+
+                    StackPanel DockPanel.Dock=Bottom Orientation=Horizontal Margin=0,8,0,0
+                                Visibility={Binding AdminControlsVisibility, RelativeSource={RelativeSource AncestorType=Window}}
+                        DatePicker xName=OrderDatePicker Width=140 
+                        Button Content=Изменить дату Style={StaticResource AppButton}
+                                Click=OnChangeDateClick 
+                        Button Content=Изменить количество Style={StaticResource AppButton}
+                                Click=OnChangeQuantityClick 
+                        Button Content=Удалить позицию Style={StaticResource AppButton}
+                                Click=OnDeleteItemClick 
+                    StackPanel
+
+                    DataGrid xName=ItemsGrid AutoGenerateColumns=False IsReadOnly=True
+                              CanUserAddRows=False
+                        DataGrid.Columns
+                            DataGridTextColumn Header=Товар Width= Binding={Binding ProductName} 
+                            DataGridTextColumn Header=Производство Width=120
+                                                Binding={Binding ManufacturerName} 
+                            DataGridTextColumn Header=Размер Width=70
+                                                Binding={Binding SizeValue, StringFormat={}{00.#}} 
+                            DataGridTextColumn Header=Кол-во Width=60 Binding={Binding Quantity} 
+                            DataGridTextColumn Header=Цена, ₽ Width=90
+                                                Binding={Binding UnitPrice, StringFormat={}{0N2}} 
+                            DataGridTextColumn Header=Сумма, ₽ Width=90
+                                                Binding={Binding LineTotal, StringFormat={}{0N2}} 
+                        DataGrid.Columns
+                    DataGrid
+                DockPanel
+            Border
+        Grid
+
+        StackPanel Grid.Row=2 Orientation=Horizontal HorizontalAlignment=Right Margin=0,12,0,0
+            Button Content=Добавить заказ Style={StaticResource AppButton} Click=OnAddOrderClick 
+            Button Content=Удалить заказ Style={StaticResource AppButton} Click=OnDeleteOrderClick 
+            Button Content=Обновить Style={StaticResource AppButton} Click=OnRefreshClick 
+            Button Content=Назад Style={StaticResource AppButton} Click=OnBackClick 
+        StackPanel
+    Grid
+Window
+Скачать
+OrdersWindow.xaml.cs
+using System.Windows;
+using System.Windows.Controls;
+using ChudoObuv.App.Data;
+using ChudoObuv.App.Models;
+using ChudoObuv.App.Services;
+
+namespace ChudoObuv.App.Views;
+
+public partial class OrdersWindow  Window
+{
+    public Visibility AdminControlsVisibility =
+        AppSession.IsAdmin  Visibility.Visible  Visibility.Collapsed;
+
+    public OrdersWindow()
+    {
+        InitializeComponent();
+        DataContext = this;
+        Title = $Чудо Обувь  Заказы — {AppSession.CurrentUser.FullName}  +
+                $({AppSession.CurrentUser.RoleName});
+        RefreshOrders();
+    }
+
+    private void RefreshOrders()
+    {
+        var orders = OrderRepository.GetOrders();
+        OrdersGrid.ItemsSource = orders;
+        ItemsGrid.ItemsSource = null;
+        OrderDatePicker.SelectedDate = null;
+
+        if (orders.Count  0)
+        {
+            OrdersGrid.SelectedIndex = 0;
+        }
+    }
+
+    private void OnOrderSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (OrdersGrid.SelectedItem is not OrderRow order)
+        {
+            ItemsGrid.ItemsSource = null;
+            return;
+        }
+
+        ItemsGrid.ItemsSource = OrderRepository.GetItems(order.Id);
+        OrderDatePicker.SelectedDate = order.OrderDate;
+    }
+
+    private void OnAddOrderClick(object sender, RoutedEventArgs e)
+    {
+        var editor = new OrderEditorWindow { Owner = this };
+        if (editor.ShowDialog() == true)
+        {
+            RefreshOrders();
+        }
+    }
+
+    private void OnDeleteOrderClick(object sender, RoutedEventArgs e)
+    {
+        if (OrdersGrid.SelectedItem is not OrderRow order)
+        {
+            MessageBox.Show(this, Выберите заказ в списке для удаления.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            $Удалить заказ №{order.Id} от {order.OrderDatedd.MM.yyyy}  +
+            $клиента {order.CustomerFullName}n +
+            Операция необратима позиции заказа будут удалены,  +
+            количество пар вернётся в каталог.,
+            Подтверждение удаления, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+        if (answer != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            OrderRepository.DeleteOrder(order.Id);
+            RefreshOrders();
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception)
+        {
+            MessageBox.Show(this, $Не удалось удалить заказ.nn{exception.Message},
+                Ошибка базы данных, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnChangeDateClick(object sender, RoutedEventArgs e)
+    {
+        if (!AppSession.IsAdmin)
+        {
+            MessageBox.Show(this, Изменение даты заказа доступно только администратору.,
+                Доступ запрещён, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (OrdersGrid.SelectedItem is not OrderRow order)
+        {
+            MessageBox.Show(this, Выберите заказ в списке для изменения даты.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (OrderDatePicker.SelectedDate is not DateTime newDate)
+        {
+            MessageBox.Show(this, Выберите новую дату заказа в календаре.,
+                Ошибка ввода, MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        try
+        {
+            OrderRepository.UpdateOrderDate(order.Id, newDate);
+            RefreshOrders();
+            MessageBox.Show(this, Дата заказа изменена., Информация,
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            MessageBox.Show(this, exception.Message, Ошибка ввода,
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnChangeQuantityClick(object sender, RoutedEventArgs e)
+    {
+        if (ItemsGrid.SelectedItem is not OrderItemRow item)
+        {
+            MessageBox.Show(this, Выберите товарную позицию заказа.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var changeWindow = new ChangeQuantityWindow(item.ProductName, item.SizeValue, item.Quantity)
+        {
+            Owner = this
+        };
+
+        if (changeWindow.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            OrderRepository.UpdateOrderItemQuantity(item.Id, changeWindow.NewQuantity);
+            OnOrderSelectionChanged(this, null!);
+            MessageBox.Show(this, Количество пар в позиции заказа изменено., Информация,
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (InvalidOperationException exception)
+        {
+            MessageBox.Show(this, exception.Message, Ошибка изменения,
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception)
+        {
+            MessageBox.Show(this, $Не удалось изменить количество.nn{exception.Message},
+                Ошибка базы данных, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnDeleteItemClick(object sender, RoutedEventArgs e)
+    {
+        if (ItemsGrid.SelectedItem is not OrderItemRow item)
+        {
+            MessageBox.Show(this, Выберите товарную позицию заказа для удаления.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            $Удалить позицию «{item.ProductName}», размер {item.SizeValue0.#},  +
+            ${item.Quantity} пар Количество пар вернётся в каталог.,
+            Подтверждение удаления, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+        if (answer != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            OrderRepository.DeleteOrderItem(item.Id);
+            OnOrderSelectionChanged(this, null!);
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception)
+        {
+            MessageBox.Show(this, $Не удалось удалить позицию заказа.nn{exception.Message},
+                Ошибка базы данных, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnRefreshClick(object sender, RoutedEventArgs e) = RefreshOrders();
+
+    private void OnBackClick(object sender, RoutedEventArgs e) = Close();
+}
+Скачать
+2.10. Добавление заказа и изменение количества
+OrderEditorWindow.xaml
+Window xClass=ChudoObuv.App.Views.OrderEditorWindow
+        xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+        xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+        Title=Чудо Обувь  Добавление заказа
+        Height=740 Width=1100
+        WindowStartupLocation=CenterOwner
+        Icon=packapplication,,,Resourcesicon.ico
+    Grid Background={StaticResource SurfaceBrush} Margin=16
+        Grid.RowDefinitions
+            RowDefinition Height=Auto 
+            RowDefinition Height= 
+            RowDefinition Height=Auto 
+        Grid.RowDefinitions
+
+        StackPanel Grid.Row=0 Orientation=Horizontal Margin=0,0,0,10
+            TextBlock Text=Клиент VerticalAlignment=Center Margin=0,0,8,0 
+            ComboBox xName=ClientBox Width=280 Style={StaticResource AppComboBox}
+                      DisplayMemberPath=FullName 
+
+            TextBlock Text=Поиск по наименованию VerticalAlignment=Center Margin=20,0,8,0 
+            TextBox xName=SearchBox Width=260 Style={StaticResource AppTextBox}
+                     TextChanged=OnSearchTextChanged 
+        StackPanel
+
+        Grid Grid.Row=1
+            Grid.ColumnDefinitions
+                ColumnDefinition Width=1 
+                ColumnDefinition Width=1 
+            Grid.ColumnDefinitions
+
+            Border Grid.Column=0 Background={StaticResource CardBrush}
+                    BorderBrush={StaticResource LineBrush} BorderThickness=1
+                    CornerRadius=6 Padding=12 Margin=0,0,12,0
+                DockPanel
+                    TextBlock DockPanel.Dock=Top Text=Каталог товаров
+                               Style={StaticResource CardTitleText} Margin=0,0,0,8 
+                    TextBlock DockPanel.Dock=Bottom Style={StaticResource MutedText}
+                               Text=Двойной щелчок по товару открывает форму выбора размера и количества.
+                               TextWrapping=Wrap Margin=0,8,0,0 
+                    ListBox xName=CatalogList DisplayMemberPath=Header
+                             MouseDoubleClick=OnCatalogDoubleClick 
+                DockPanel
+            Border
+
+            Border Grid.Column=1 Background={StaticResource CardBrush}
+                    BorderBrush={StaticResource LineBrush} BorderThickness=1
+                    CornerRadius=6 Padding=12
+                DockPanel
+                    TextBlock DockPanel.Dock=Top Text=Товарные позиции заказа
+                               Style={StaticResource CardTitleText} Margin=0,0,0,8 
+                    TextBlock DockPanel.Dock=Bottom xName=TotalText
+                               Style={StaticResource PriceText} Margin=0,8,0,0 
+                    DataGrid xName=LinesGrid AutoGenerateColumns=False CanUserAddRows=False
+                              ItemsSource={Binding Lines} SelectionMode=Single
+                        DataGrid.Columns
+                            DataGridTextColumn Header=Товар Width= IsReadOnly=True
+                                                Binding={Binding ProductName} 
+                            DataGridTextColumn Header=Размер Width=70 IsReadOnly=True
+                                                Binding={Binding SizeText} 
+                            DataGridTemplateColumn Header=Кол-во Width=80
+                                DataGridTemplateColumn.CellTemplate
+                                    DataTemplate
+                                        TextBox Style={StaticResource AppTextBox}
+                                                 Text={Binding Quantity, UpdateSourceTrigger=PropertyChanged}
+                                                 TextChanged=OnQuantityChanged
+                                                 PreviewTextInput=OnQuantityPreviewTextInput 
+                                    DataTemplate
+                                DataGridTemplateColumn.CellTemplate
+                            DataGridTemplateColumn
+                            DataGridTextColumn Header=Сумма, ₽ Width=90 IsReadOnly=True
+                                                Binding={Binding LineTotal, StringFormat={}{0N2}} 
+                        DataGrid.Columns
+                    DataGrid
+                DockPanel
+            Border
+        Grid
+
+        StackPanel Grid.Row=2 Orientation=Horizontal HorizontalAlignment=Right Margin=0,12,0,0
+            Button Content=Сохранить заказ Style={StaticResource AppButton} Click=OnSaveClick 
+            Button Content=Удалить позицию Style={StaticResource AppButton} Click=OnRemoveLineClick 
+            Button Content=Назад Style={StaticResource AppButton} Click=OnBackClick 
+        StackPanel
+    Grid
+Window
+Скачать
+OrderEditorWindow.xaml.cs
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using ChudoObuv.App.Data;
+using ChudoObuv.App.Models;
+using ChudoObuv.App.Services;
+
+namespace ChudoObuv.App.Views;
+
+public partial class OrderEditorWindow  Window
+{
+    private readonly ListProductCard _catalog;
+    private bool _isQuantityUpdating;
+
+    public ObservableCollectionCartLine Lines { get; } = new();
+
+    public OrderEditorWindow()
+    {
+        InitializeComponent();
+        DataContext = this;
+
+        ClientBox.ItemsSource = UserRepository.GetClients();
+        if (ClientBox.Items.Count  0)
+        {
+            ClientBox.SelectedIndex = 0;
+        }
+
+        _catalog = ProductRepository.GetCatalog();
+        CatalogList.ItemsSource = _catalog;
+        UpdateTotal();
+    }
+
+    private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
+    {
+         Поиск по наименованию для выбора товаров добавляемого заказа.
+        var search = SearchBox.Text.Trim()  string.Empty;
+
+        CatalogList.ItemsSource = search.Length == 0
+             _catalog
+             _catalog.Where(product =
+                product.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private void OnCatalogDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (CatalogList.SelectedItem is not ProductCard product)
+        {
+            return;
+        }
+
+        var productWindow = new ProductWindow(product.Id, true, AddLine) { Owner = this };
+        productWindow.ShowDialog();
+    }
+
+    private void AddLine(CartLine line)
+    {
+        var existingLine = Lines.FirstOrDefault(item = item.ProductSizeId == line.ProductSizeId);
+        if (existingLine is null)
+        {
+            Lines.Add(line);
+        }
+        else
+        {
+            existingLine.Quantity =
+                Math.Min(existingLine.Quantity + line.Quantity, existingLine.MaxQuantity);
+        }
+
+        UpdateTotal();
+    }
+
+    private void OnQuantityPreviewTextInput(object sender, TextCompositionEventArgs e) =
+        e.Handled = !e.Text.All(char.IsDigit);
+
+    private void OnQuantityChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isQuantityUpdating  sender is not TextBox { DataContext CartLine line } textBox)
+        {
+            return;
+        }
+
+        if (!int.TryParse(textBox.Text, out var quantity)  quantity  1)
+        {
+            textBox.Background = (System.Windows.Media.Brush)FindResource(ErrorBrush);
+            return;
+        }
+
+        textBox.Background = System.Windows.Media.Brushes.White;
+
+        if (quantity  line.MaxQuantity)
+        {
+            _isQuantityUpdating = true;
+            textBox.Text = line.MaxQuantity.ToString();
+            _isQuantityUpdating = false;
+
+            MessageBox.Show(this,
+                $В размере {line.SizeValue0.#} доступно только {line.MaxQuantity} пар.n +
+                Количество приведено к максимально доступному.,
+                Предупреждение, MessageBoxButton.OK, MessageBoxImage.Warning);
+
+            quantity = line.MaxQuantity;
+        }
+
+        line.Quantity = quantity;
+        UpdateTotal();
+    }
+
+    private void OnRemoveLineClick(object sender, RoutedEventArgs e)
+    {
+        if (LinesGrid.SelectedItem is not CartLine line)
+        {
+            MessageBox.Show(this, Выберите позицию заказа для удаления.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        Lines.Remove(line);
+        UpdateTotal();
+    }
+
+    private void UpdateTotal() =
+        TotalText.Text = $Итого {PriceCalculator.CalculateOrderTotal(Lines)N2} ₽;
+
+    private void OnSaveClick(object sender, RoutedEventArgs e)
+    {
+        if (ClientBox.SelectedItem is not AppUser client)
+        {
+            MessageBox.Show(this, Выберите клиента — владельца заказа.,
+                Ошибка ввода, MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (Lines.Count == 0)
+        {
+            MessageBox.Show(this, Добавьте хотя бы одну товарную позицию в заказ.,
+                Ошибка ввода, MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        try
+        {
+            var orderId = OrderRepository.CreateOrder(client.Id, Lines);
+            MessageBox.Show(this, $Заказ №{orderId} создан для клиента {client.FullName}.,
+                Информация, MessageBoxButton.OK, MessageBoxImage.Information);
+
+            DialogResult = true;
+            Close();
+        }
+        catch (InvalidOperationException exception)
+        {
+            MessageBox.Show(this, exception.Message, Ошибка оформления заказа,
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Microsoft.Data.SqlClient.SqlException exception)
+        {
+            MessageBox.Show(this, $Не удалось сохранить заказ.nn{exception.Message},
+                Ошибка базы данных, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnBackClick(object sender, RoutedEventArgs e) = Close();
+}
+Скачать
+ChangeQuantityWindow.xaml
+Window xClass=ChudoObuv.App.Views.ChangeQuantityWindow
+        xmlns=httpschemas.microsoft.comwinfx2006xamlpresentation
+        xmlnsx=httpschemas.microsoft.comwinfx2006xaml
+        Title=Чудо Обувь  Изменение количества
+        Height=240 Width=420
+        WindowStartupLocation=CenterOwner
+        ResizeMode=NoResize
+        Icon=packapplication,,,Resourcesicon.ico
+    Grid Background={StaticResource SurfaceBrush} Margin=16
+        Grid.RowDefinitions
+            RowDefinition Height=Auto 
+            RowDefinition Height=Auto 
+            RowDefinition Height= 
+        Grid.RowDefinitions
+
+        TextBlock Grid.Row=0 Text=Изменение количества пар в позиции заказа
+                   Style={StaticResource CardTitleText} TextWrapping=Wrap 
+
+        StackPanel Grid.Row=1 Margin=0,12,0,0
+            TextBlock xName=PositionText Style={StaticResource MutedText}
+                       TextWrapping=Wrap Margin=0,0,0,8 
+            TextBlock Text=Новое количество Margin=0,0,0,4 
+            TextBox xName=QuantityBox Style={StaticResource AppTextBox} Width=120
+                     HorizontalAlignment=Left
+                     PreviewTextInput=OnQuantityPreviewTextInput 
+        StackPanel
+
+        StackPanel Grid.Row=2 Orientation=Horizontal HorizontalAlignment=Right
+                    VerticalAlignment=Bottom
+            Button Content=Сохранить Style={StaticResource AppButton} Click=OnSaveClick IsDefault=True 
+            Button Content=Отмена Style={StaticResource AppButton} Click=OnCancelClick IsCancel=True 
+        StackPanel
+    Grid
+Window
+Скачать
+ChangeQuantityWindow.xaml.cs
+using System.Windows;
+using System.Windows.Input;
+
+namespace ChudoObuv.App.Views;
+
+ summaryДиалог изменения количества пар в позиции заказа администратором.summary
+public partial class ChangeQuantityWindow  Window
+{
+    public int NewQuantity { get; private set; }
+
+    public ChangeQuantityWindow(string productName, decimal sizeValue, int currentQuantity)
+    {
+        InitializeComponent();
+
+        PositionText.Text = $Товар {productName}, размер {sizeValue0.#}.  +
+                            $Текущее количество {currentQuantity} пар.;
+        QuantityBox.Text = currentQuantity.ToString();
+        NewQuantity = currentQuantity;
+
+        QuantityBox.SelectAll();
+        QuantityBox.Focus();
+    }
+
+    private void OnQuantityPreviewTextInput(object sender, TextCompositionEventArgs e) =
+        e.Handled = !e.Text.All(char.IsDigit);
+
+    private void OnSaveClick(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(QuantityBox.Text, out var quantity)  quantity  1)
+        {
+            MessageBox.Show(this,
+                Количество пар должно быть целым числом больше нуля.  +
+                Исправьте значение в поле «Новое количество».,
+                Ошибка ввода, MessageBoxButton.OK, MessageBoxImage.Error);
+            QuantityBox.Focus();
+            return;
+        }
+
+        NewQuantity = quantity;
+        DialogResult = true;
+        Close();
+    }
+
+    private void OnCancelClick(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+}
+Скачать
+2.11. README и .gitignore
+README.md
+# Чудо Обувь — система оформления заказов обуви
+
+Приложение торговой компании «Чудо Обувь» каталог моделей обуви, оформление
+заказов клиентами, управление заказами менеджером и администратором.
+
+## Стек
+- C#  WPF (.NET 8), ADO.NET (`Microsoft.Data.SqlClient`)
+- Microsoft SQL Server, база `ChudoObuvDB`
+
+## Роли и доступные функции
+
+ Функция  Гость  Клиент  Менеджер  Администратор 
+ ---  ---  ---  ---  --- 
+ Просмотр каталога  +  +  +  + 
+ Поиск, фильтрация, сортировка  −  +  +  + 
+ Оформление заказа (позиции, количество)  −  +  +  + 
+ Просмотр списка заказов и состава  −  −  +  + 
+ Добавление и удаление заказов  −  −  +  + 
+ Редактирование заказа (дата, количество, позиция)  −  −  −  + 
+
+## Функциональность
+
+1. Каталог — изображение (при отсутствии — `picture.png`), «Производство  Наименование», «Категория  Подкатегория», состав, количество («много» — больше пяти пар, иначе «мало»), цена со скидкой. Товары с остатком не более трёх пар подсвечиваются светло-красным.
+2. Поиск, фильтрация, сортировка — в реальном времени, без кнопок поиск по наименованию и описанию, фильтр по категории (первый пункт «Все категории»), сортировка по цене по возрастанию и убыванию. Параметры применяются совместно; выбранная сортировка сохраняется.
+3. Авторизация — только по логину, без пароля; логины берутся из списка пользователей системы. После входа ФИО и роль отображаются в правом верхнем углу.
+4. Оформление заказа — карточка товара (изображение, производство, наименование, категория и подкатегория, цена со скидкой, состав, описание, размерный ряд, доступные размеры), выбор размера и количества, добавление позиций, изменение количества, удаление позиций, подтверждение с сохранением даты заказа, отказ на любом этапе.
+5. Заказы — список (дата, ФИО клиента, статус, сумма), состав (товар, размер, количество, цена за единицу, сумма), добавление заказа с поиском по каталогу, удаление заказов и позиций с возвратом количества в каталог. Администратор изменяет дату, количество позиции и удаляет позиции.
+6. Расчёт цены со скидкой — 25% на модели без заказов в предыдущем календарном месяце (`dbo.fn_has_orders_in_previous_month`, `PriceCalculator`).
+7. Обработка ошибок — информативные сообщения с заголовками и пиктограммами, запрет некорректного ввода, транзакции при оформлении, удалении и изменении заказов.
+
+## Структура
+- `sql01_schema.sql` — база данных, таблицы в третьей нормальной форме, ключи, ограничения, функция и представления.
+- `sql02_seed.sql` — справочники, пользователи, товары, остатки, тестовые заказы.
+- `sql03_import_from_files.sql` — импорт данных из файлов Прил_2.
+- `srcChudoObuv.App` — исходный код приложения WPF.
+
+## Развёртывание
+1. Выполнить в SSMS последовательно `sql01_schema.sql`, `sql02_seed.sql`, при необходимости `sql03_import_from_files.sql`.
+2. Скопировать изображения товаров из Прил_2 в `srcChudoObuv.AppImages`.
+3. Собрать и запустить `dotnet build -c Release`, затем `dotnet run --project srcChudoObuv.App`.
+4. Тестовые логины `client1@mail.ru`, `manager@mail.ru`, `admin@mail.ru` (пароль не требуется).
+5. Строка подключения переопределяется переменной среды `CHUDO_OBUV_CONN`.
+
+## Публикация
+Скачать
+dotnet publish srcChudoObuv.App -c Release -r win-x64 --self-contained false -o publish
+
+file.gitignore
+bin
+obj
+.user
+.vs
+publish
+.dt.tmp
+Скачать
+3. Подробная инструкция
+3.1. Что сдаётся в репозиторий
+Артефакт	Где лежит	Комментарий
+Исходный код (структура с файлами, не архив)	srcChudoObuv.App	все .cs, .xaml, .csproj
+Исполняемые файлы	папка publish	ChudoObuv.exe, dll, Images
+Файл скрипта базы данных	sql01_schema.sql, sql02_seed.sql, sql03_import_from_files.sql	схема + данные
+Файл конфигурации с данными .dt	sqlChudoObuv.dt	только при платформе 1С
+Прочие графическиетекстовые файлы	Images, Resources	изображения товаров, логотип, заглушка, иконка
+ER-диаграмма	docser_diagram.pdf	таблицы, атрибуты, ключи, связи
+README.md	корень репозитория	описание функциональности
+3.2. Развёртывание с нуля
+Установить SQL Server Express и SSMS. Проверить службу services.msc → SQL Server (SQLEXPRESS).
+Подключиться в SSMS Server name = localhostSQLEXPRESS → New Query.
+Выполнить sql01_schema.sql, затем sql02_seed.sql. Проверка USE ChudoObuvDB; SELECT COUNT() FROM dbo.vw_product_card; — должно быть не 0.
+Установить .NET SDK 8.0. Проверка dotnet --version.
+Скопировать файлы изображений моделей (с пометкой import) в srcChudoObuv.AppImages, имена должны совпадать со значениями image_path в БД.
+Открыть ChudoObuv.sln в Visual Studio или выполнить в терминале dotnet restore, затем dotnet build -c Release.
+Запуск dotnet run --project srcChudoObuv.App. Если строка подключения отличается, задать её перед запуском set CHUDO_OBUV_CONN=Server=localhostSQLEXPRESS;Database=ChudoObuvDB;Integrated Security=true;TrustServerCertificate=true;Encrypt=false
+Публикация для сдачи dotnet publish srcChudoObuv.App -c Release -r win-x64 --self-contained false -o publish.
+3.3. Подготовка файлов импорта (Прил_2)
+Распаковать архив Прил_2 в Cimport. Изображения оставить отдельно, файлы данных — по одному на сущность.
+Открыть табличные файлы (Excel) → «Сохранить как» → CSV UTF-8. Разделитель заменить на ; (или изменить FIELDTERMINATOR в скрипте на ,).
+Привести имена столбцов к схеме staging article; name; category_name; subcategory_name; manufacturer_name; description; composition; price; image_file; total_quantity.
+Проверить, что image_file содержит имя файла без пути, а сам файл положен в srcChudoObuv.AppImages.
+Запустить sql03_import_from_files.sql. Учеть BULK INSERT работает под служебной учётной записью SQL Server, ей нужны права чтения папки Cimport (или положить файлы туда, где права есть, например CProgramDataimport).
+Проверить SELECT COUNT() FROM dbo.product;, SELECT COUNT() FROM dbo.product_size;, SELECT TOP 5  FROM dbo.customer_order ORDER BY order_date DESC;
+Удалить staging-таблицы (скрипт делает это автоматически) и убедиться, что данные перенесены без дублей.
+Частые проблемы импорта
+
+«Cannot bulk load because the file could not be opened» — нет прав или неверный путь; проверить права и имя файла.
+«Invalid column value» — пустая строка вместо числа; заменить на пустое значение или 0.
+«String or binary data would be truncated» — длина столбца меньше данных; расширить NVARCHAR в staging.
+Кракозябры вместо русских букв — сохранить файл заново в UTF-8 без BOM либо указать другой CODEPAGE.
+3.4. ER-диаграмма
+SSMS
+
+Раскрыть базу ChudoObuvDB → Database Diagrams → «Yes», чтобы создать поддерживающие объекты.
+«New Diagram» → добавить все 11 таблиц → расставить связи, убрать лишние линии.
+Меню «File» → «Print» → принтер «Microsoft Print to PDF» → сохранить docser_diagram.pdf.
+DBeaver (альтернатива) раскрыть соединение → раскрыть схему dbo → выбрать таблицы → правая кнопка → «View Diagram» → «Export» → PDF.
+
+Что обязательно должно быть на диаграмме названия 11 таблиц, все атрибуты, обозначения PK и FK, линии связей, кардинальность (один-ко-многим), подпись «автордата».
+
+3.5. Алгоритмы (для отчёта)
+Алгоритм оформления заказа (словесная блок-схема)
+
+Начало. Открытие каталога (гость или авторизованный пользователь).
+Если пользователь не авторизован → просмотр карточки только для чтения, конец (переход к шагу 9).
+Выбор модели → проверка есть ли размеры с количеством  0
+Нет → сообщение «Нет доступных размеров», возврат в каталог.
+Да → выбор размера и количества.
+Проверка количества целое, ≥ 1, ≤ доступного.
+Ошибка → сообщение пользователю, возврат к шагу 3.
+Добавление позиции в заказ (объединение дублей по размеру).
+Есть ещё позиции Да → шаг 3; Нет → шаг 7.
+Пользователь подтверждает заказ
+Нет → отказ (корзина очищается), конец.
+Да → транзакция списание количества пар, запись заказа и позиций, коммит.
+Пересчёт количества в каталоге, сообщение «Заказ оформлен».
+Конец.
+Алгоритм расчёта цены со скидкой
+
+Вход base_price (цена без скидки), calc_date (дата расчёта).
+Границы предыдущего месяца start = первое число прошлого месяца, end = первое число текущего месяца − 1 день.
+Есть заказы модели в этом интервале
+Да → цена без скидки.
+Нет → цена = base_price × 0,75, округление до 2 знаков.
+Выход цена со скидкой, признак наличия скидки.
+3.6. Сценарии работы (проверить при отладке)
+Гость запуск → каталог, фильтры отключены → клик по товару → карточка без кнопок заказа → «Назад» → «Войти» → логин client1@mail.ru → ФИО в правом верхнем углу, фильтры активны.
+Клиент фильтр «Мужская обувь» + сортировка «Цена по возрастанию» + поиск «кроссовки» → клик по товару → размер 42, количество 2 → «Добавить в заказ» → «Перейти к оформлению» → изменить количество до 1 → «Удалить» одной позиции → «Подтвердить заказ» → каталог обновлён.
+Менеджер вход manager@mail.ru → «Заказы» → выбрать заказ → состав отображается → «Добавить заказ» → клиент + двойной щелчок по товару → размер и количество → «Сохранить заказ» → список обновлён → «Удалить заказ» → подтверждение → количество пар вернулось в каталог.
+Администратор вход admin@mail.ru → «Заказы» → выбрать позицию → «Изменить количество» → ввести больше доступного → ошибка → ввести допустимое → сохранено → «Изменить дату» на будущую → ошибка → корректная → сохранено → «Удалить позицию» → сумма заказа пересчитана.
+3.7. Чек-лист отладки
+Приложение стартует без аварийного завершения, каталог заполнен.
+Гость не имеет доступа к поиску, фильтрации, сортировке, корзине и заказам.
+Авторизация по несуществующему логину даёт информативную ошибку.
+Поле количества не принимает буквы и символы.
+Превые превышения доступного количества блокируются с предупреждением.
+Товары с остатком ≤ 3 подсвечены светло-красным.
+Метка количества  5 — «много», ≤ 5 — «мало».
+Цена со скидкой 25% только у моделей без заказов прошлого месяца; базовая цена зачёркнута.
+Поиск + фильтр + сортировка работают одновременно и в реальном времени.
+После подтверждения заказа количество в каталоге уменьшилось.
+Удаление заказапозиции возвращает количество в каталог.
+Отмена заказа и выход снимают несохранённые данные.
+Во всех окнах заголовок соответствует назначению, есть иконка и логотип.
+Все сообщения имеют заголовок, пиктограмму и порядок действий для исправления.
+3.8. Оформление кода
+C# — PascalCase для типов, свойств, методов; camelCase для параметров и локальных переменных; _camelCase для полей.
+Одна команда в строке. if без фигурных скобок не используется.
+Комментарии — только для неочевидных мест (транзакции, ограничения, алгоритм скидки).
+SQL — snake_case, префиксы ключей и индексов, каждый запрос параметризован (SqlParameter), без конкатенации данных пользователя в текст запроса.
+XAML — единые стили из StylesTheme.xaml, никаких «магических» цветов и размеров шрифта вне ResourceDictionary.
+3.9. Репозиторий и сдача
+Инициализировать репозиторий, добавить .gitignore (см. выше).
+Закоммитить отдельными сообщениями sql схема БД в 3НФ, sql данные и импорт из Прил_2, app каталог и карточка товара, app оформление заказа, app заказы менеджера и администратора, docs ER-диаграмма и README.
+Загрузить исходники, publish, SQL-скрипты, .dt (если 1С), ER-диаграмму и README.
+Проверить, что папки bin и obj не попали в репозиторий.
+Финальная проверка по чек-листу п.3.7 на чистой машине с новой базой.
+Если нужно — соберу это одним архивом файлов (SQL + WPF отдельно) или сделаю вариант на 1СJavaPython под ту же схему БД и те же требования.
